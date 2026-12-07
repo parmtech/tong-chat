@@ -52,6 +52,11 @@ public final class MainActivity extends Activity {
     private final ExecutorService requests = Executors.newFixedThreadPool(3);
     private SharedPreferences preferences;
     private DirectRouter router;
+    private volatile Uri attachmentUri;
+    private volatile byte[] cameraImage;
+    private volatile String attachmentType;
+    private android.speech.tts.TextToSpeech speech;
+    private boolean speechReady;
     private WebView web;
     private FrameLayout frame;
 
@@ -100,6 +105,7 @@ public final class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "Tom");
         web.loadUrl(ASSET_ORIGIN + "/index.html");
+        speech = new android.speech.tts.TextToSpeech(this,status -> speechReady = status == android.speech.tts.TextToSpeech.SUCCESS);
     }
 
     private WebResourceResponse blocked() {
@@ -163,6 +169,9 @@ public final class MainActivity extends Activity {
     }
 
     private static boolean validRequest(String method, String path) {
+        if ("GET".equals(method) && ("/v1/voice".equals(path) || "/v1/mcp".equals(path))) return true;
+        if ("POST".equals(method) && ("/v1/mcp".equals(path) || path.matches("/v1/mcp/[a-f0-9-]+/(tools|call)"))) return true;
+        if ("DELETE".equals(method) && path.matches("/v1/mcp/[a-f0-9-]+")) return true;
         return ("GET".equals(method) && ("/v1/providers".equals(path) || "/v1/models".equals(path)))
                 || ("POST".equals(method) && ("/v1/keys".equals(path) || "/v1/chat".equals(path)))
                 || ("PUT".equals(method) && path.matches("/v1/providers/[a-z]+"))
@@ -209,12 +218,55 @@ public final class MainActivity extends Activity {
             }
             requests.execute(() -> {
                 try {
-                    deliver(id, router.request(method, path, body));
+                    if ("/v1/chat".equals(path) && new JSONObject(body).optBoolean("attach")) {
+                        JSONObject request = new JSONObject(body);
+                        if (attachmentType == null || !request.optString("provider").equals("openai"))
+                            throw new DirectRouter.Failure(400,"Choose a supported OpenAI model for this attachment.");
+                        byte[] data = cameraImage;
+                        if (data == null && attachmentUri != null) try (var input = getContentResolver().openInputStream(attachmentUri);
+                                var output = new java.io.ByteArrayOutputStream()) {
+                            if (input == null) throw new IOException();
+                            byte[] buffer = new byte[8192];
+                            int length;
+                            while ((length = input.read(buffer)) != -1) {
+                                if (output.size() + length > 49_000_000)
+                                    throw new DirectRouter.Failure(400,"OpenAI attachment requests in this build accept up to 49 MB.");
+                                output.write(buffer,0,length);
+                            }
+                            data = output.toByteArray();
+                        }
+                        if (data == null) throw new DirectRouter.Failure(400,"Select the attachment again.");
+                        request.put("attachmentType",attachmentType).put("attachmentData",Base64.encodeToString(data,Base64.NO_WRAP));
+                        bodyForAttachment(id, method, path, request);
+                    } else deliver(id, router.request(method, path, body));
                 } catch (DirectRouter.Failure error) {
                     failure(id, error.getMessage());
                 } catch (Exception error) {
                     failure(id, "Could not complete this request. Try again.");
                 }
+            });
+        }
+
+        private void bodyForAttachment(String id,String method,String path,JSONObject request) throws Exception {
+            deliver(id,router.request(method,path,request.toString()));
+        }
+
+        @JavascriptInterface
+        public void pick(String kind) {
+            runOnUiThread(() -> {
+                Intent intent = "camera".equals(kind) ? new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                        : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("photo".equals(kind) ? "image/*" : "*/*");
+                try { startActivityForResult(intent,"camera".equals(kind) ? 104 : 103); }
+                catch (ActivityNotFoundException error) { web.evaluateJavascript("window.tomAttachment(null)",null); }
+            });
+        }
+
+        @JavascriptInterface
+        public void speak(String value) {
+            runOnUiThread(() -> {
+                if (speechReady && speech != null) speech.speak(value.substring(0,Math.min(3900,value.length())),
+                        android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"chat-reply");
             });
         }
 
@@ -249,6 +301,37 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if ((request == 103 || request == 104) && result == RESULT_OK && data != null) {
+            try {
+                String label;
+                if (request == 104) {
+                    Object image = data.getExtras() == null ? null : data.getExtras().get("data");
+                    if (!(image instanceof android.graphics.Bitmap)) throw new IOException();
+                    var bytes = new java.io.ByteArrayOutputStream();
+                    ((android.graphics.Bitmap)image).compress(android.graphics.Bitmap.CompressFormat.JPEG,90,bytes);
+                    cameraImage = bytes.toByteArray(); attachmentUri = null; attachmentType = "image/jpeg"; label = "Camera photo";
+                } else {
+                    Uri uri = data.getData();
+                    if (uri == null) throw new IOException();
+                    label = "Attachment";
+                    try (var cursor = getContentResolver().query(uri,null,null,null,null)) {
+                        if (cursor != null && cursor.moveToFirst()) {
+                            int size = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                            int name = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                            if (size >= 0 && !cursor.isNull(size) && cursor.getLong(size) > 100_000_000)
+                                throw new DirectRouter.Failure(400,"Files must be 100 MB or smaller.");
+                            if (name >= 0) label = cursor.getString(name);
+                        }
+                    }
+                    attachmentType = getContentResolver().getType(uri);
+                    attachmentUri = uri; cameraImage = null;
+                }
+                web.evaluateJavascript("window.tomAttachment(" + JSONObject.quote(label) + ")",null);
+            } catch (Exception error) {
+                web.evaluateJavascript("window.tomAttachment(null," + JSONObject.quote(error instanceof DirectRouter.Failure ? error.getMessage() : "Unable to read this file.") + ")",null);
+            }
+            return;
+        }
         if (request != DICTATE_REQUEST || result != RESULT_OK || data == null) return;
         ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (matches != null && !matches.isEmpty()) {
@@ -266,6 +349,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         requests.shutdownNow();
+        if (speech != null) speech.shutdown();
         web.removeJavascriptInterface("Tom");
         frame.removeView(web);
         web.destroy();

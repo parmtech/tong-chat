@@ -49,6 +49,8 @@ final class DirectRouter {
     JSONObject request(String method, String path, String body) throws Exception {
         if (method.equals("GET") && path.equals("/v1/providers")) return providers();
         if (method.equals("GET") && path.equals("/v1/models")) return models();
+        if (method.equals("GET") && path.equals("/v1/voice")) return voice();
+        if (path.startsWith("/v1/mcp")) return mcp(method, path, body);
         if (method.equals("POST") && path.equals("/v1/keys")) return addKey(new JSONObject(body));
         if (method.equals("POST") && path.equals("/v1/chat")) return chat(new JSONObject(body));
         if (method.equals("PUT") && path.startsWith("/v1/providers/")) {
@@ -142,7 +144,7 @@ final class DirectRouter {
             if (!preferences(source, provider).getBoolean("enabled")) continue;
             Map<String, String> unique = new LinkedHashMap<>();
             for (JSONObject key : keys(source, provider, true)) for (JSONObject model : objects(key.getJSONArray("models"))) {
-                unique.put(model.getString("id"), model.getString("label"));
+                if (!model.optBoolean("voice")) unique.put(model.getString("id"), model.getString("label"));
             }
             for (Map.Entry<String, String> model : unique.entrySet()) {
                 models.put(new JSONObject().put("id", model.getKey()).put("label", model.getValue())
@@ -150,6 +152,70 @@ final class DirectRouter {
             }
         }
         return new JSONObject().put("models", models);
+    }
+
+    private JSONObject voice() throws Exception {
+        JSONArray out = new JSONArray();
+        for (String provider : PROVIDERS) {
+            List<JSONObject> credentials;
+            synchronized (this) {
+                if (!preferences(read(), provider).getBoolean("enabled")) continue;
+                credentials = keys(read(), provider, true);
+            }
+            Map<String, JSONObject> found = new LinkedHashMap<>();
+            for (JSONObject key : credentials) {
+                try {
+                    for (JSONObject model : objects(discover(provider, key.getString("secret")))) {
+                        if (model.optBoolean("voice")) found.put(model.getString("id"), model
+                            .put("provider", provider).put("providerName", name(provider)));
+                    }
+                } catch (Failure error) {
+                    if (error.status == 401) changeKey(key.getString("id"), false);
+                    else if (error.status != 403 && error.status != 429) throw error;
+                }
+            }
+            for (JSONObject item : found.values()) out.put(item);
+        }
+        return new JSONObject().put("models", out);
+    }
+
+    private JSONObject mcp(String method, String path, String body) throws Exception {
+        if (method.equals("GET")) {
+            JSONArray result = new JSONArray();
+            synchronized (this) {
+                for (JSONObject entry : objects(read().optJSONArray("connectors"))) result.put(new JSONObject()
+                        .put("id",entry.getString("id")).put("name",entry.getString("name")).put("url",entry.getString("url")));
+            }
+            return new JSONObject().put("servers",result);
+        }
+        JSONObject input = new JSONObject(body.isEmpty() ? "{}" : body);
+        if (path.equals("/v1/mcp")) {
+            McpClient client = new McpClient(input.getString("url"), input.optString("token"));
+            JSONObject result = client.tools();
+            synchronized (this) {
+                JSONObject next = copy();
+                JSONArray entries = next.optJSONArray("connectors");
+                if (entries == null) { entries = new JSONArray(); next.put("connectors",entries); }
+                entries.put(input.put("id",UUID.randomUUID().toString()));
+                save(next);
+            }
+            return result;
+        }
+        String id = path.split("/")[3];
+        JSONObject entry = null;
+        synchronized (this) {
+            JSONObject next = copy();
+            JSONArray entries = next.optJSONArray("connectors");
+            if (entries != null) for (int i=0;i<entries.length();i++) {
+                if (!entries.getJSONObject(i).getString("id").equals(id)) continue;
+                entry = entries.getJSONObject(i);
+                if (method.equals("DELETE")) { entries.remove(i); save(next); return new JSONObject(); }
+                break;
+            }
+        }
+        if (entry == null) throw new Failure(404,"Connector not found.");
+        McpClient client = new McpClient(entry.getString("url"),entry.optString("token"));
+        return path.endsWith("/call") ? client.invoke(input.getString("tool"),input.getJSONObject("arguments")) : client.tools();
     }
 
     private JSONObject addKey(JSONObject body) throws Exception {
@@ -239,6 +305,19 @@ final class DirectRouter {
         name(provider);
         String model = body.optString("model");
         JSONArray messages = messages(body.optJSONArray("messages"));
+        if (body.has("attachmentData")) {
+            String type = body.getString("attachmentType");
+            if (!provider.equals("openai") || !model.matches("^gpt-(4o|4\\.1|5|6).*") ||
+                    !type.matches("image/(jpeg|png|webp|gif)|application/pdf"))
+                throw new Failure(400,"This build sends images and PDFs with supported OpenAI chat models.");
+            JSONObject lastMessage = messages.getJSONObject(messages.length()-1);
+            String uri = "data:" + type + ";base64," + body.getString("attachmentData");
+            JSONObject part = type.equals("application/pdf")
+                    ? new JSONObject().put("type","input_file").put("filename","attachment.pdf").put("file_data",uri)
+                    : new JSONObject().put("type","input_image").put("image_url",uri);
+            lastMessage.put("content",new JSONArray().put(new JSONObject().put("type","input_text")
+                    .put("text",lastMessage.getString("content"))).put(part));
+        }
         List<JSONObject> available = new ArrayList<>();
         boolean backup;
         String preferred;
@@ -247,7 +326,7 @@ final class DirectRouter {
             JSONObject pref = preferences(source, provider);
             if (!pref.getBoolean("enabled")) throw new Failure(409, "Enable this provider before sending a message.");
             for (JSONObject key : keys(source, provider, true)) {
-                if (objects(key.getJSONArray("models")).stream().anyMatch(item -> item.optString("id").equals(model))) available.add(key);
+                if (objects(key.getJSONArray("models")).stream().anyMatch(item -> !item.optBoolean("voice") && item.optString("id").equals(model))) available.add(key);
             }
             backup = pref.getBoolean("backup");
             preferred = pref.getString("preferred");
@@ -327,15 +406,19 @@ final class DirectRouter {
             for (JSONObject item : objects(response.optJSONArray(provider.equals("gemini") ? "models" : "data"))) {
                 String id = item.optString("id");
                 String label = id;
+                boolean voice = false;
                 switch (provider) {
                     case "openai":
-                        if (!(id.startsWith("gpt-") || id.matches("o[134](-.*)?")) ||
-                                id.matches(".*(image|realtime|audio|tts|transcrib|whisper|embedding|moderation|instruct|codex).*")) continue;
+                        voice = id.contains("realtime");
+                        if (!voice && (!(id.startsWith("gpt-") || id.matches("o[134](-.*)?")) ||
+                                id.matches(".*(image|realtime|audio|tts|transcrib|whisper|embedding|moderation|instruct|codex).*"))) continue;
                         break;
                     case "gemini":
                         id = item.optString("name").replaceFirst("^models/", "");
-                        if (!contains(item.optJSONArray("supportedGenerationMethods"), "generateContent") ||
-                                id.matches("(?i).*(embed|imagen|image|live|native-audio|tts|robotics|omni|veo).*")) continue;
+                        voice = contains(item.optJSONArray("supportedGenerationMethods"), "bidiGenerateContent")
+                                || id.matches("(?i).*(live|native-audio).*");
+                        if (!voice && (!contains(item.optJSONArray("supportedGenerationMethods"), "generateContent") ||
+                                id.matches("(?i).*(embed|imagen|image|live|native-audio|tts|robotics|omni|veo).*"))) continue;
                         label = item.optString("displayName", id);
                         break;
                     case "anthropic": label = item.optString("display_name", id); break;
@@ -345,7 +428,7 @@ final class DirectRouter {
                         label = item.optString("name", id);
                         break;
                 }
-                if (!id.isEmpty()) models.put(new JSONObject().put("id", id).put("label", label));
+                if (!id.isEmpty()) models.put(new JSONObject().put("id", id).put("label", label).put("voice", voice));
             }
             String next = provider.equals("gemini") ? response.optString("nextPageToken")
                     : provider.equals("anthropic") && response.optBoolean("has_more") ? response.optString("last_id") : "";

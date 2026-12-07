@@ -5,7 +5,20 @@ const status = document.querySelector("#status");
 const modal = document.querySelector("#confirmation");
 const device = globalThis.Tom;
 const pending = new Map();
-const allowedPages = new Set(["chat", "settings", "providers", "keys", "addKey", "routing", "models"]);
+const allowedPages = new Set(["chat", "settings", "providers", "keys", "addKey", "routing", "models","threads","attach","voice","connectors","addServer","tools","tool","target"]);
+let thread = localStorage.getItem("thread") || String(Date.now());
+let attachment = "";
+let voiceMode = false;
+let voiceModels = [];
+let voiceModel = stored("voiceModel", "");
+let servers = [];
+let serverId = "";
+let tools = [];
+let toolName = "";
+let toolResult = "";
+let targets = stored("targets", {});
+let targetRunning = false;
+let targetStop = false;
 let sequence = 0;
 let confirmation = null;
 let connected = false;
@@ -103,16 +116,46 @@ const isModel = (model) => selected?.id === model.id && selected?.provider === m
 
 const views = {
   chat: () => '<div class="between">' + button((selected?.label || "Choose a model") + " ▾", "models")
-    + action("+ New chat", "newChat") + '</div>'
+    + actions(button("History","threads"),action("+ New chat", "newChat")) + '</div>'
     + '<div class="story" role="log" aria-label="Conversation">'
     + (messages.length ? messages.map((item) => '<div>' + (item.role === "assistant" ? small(item.label) : "")
       + '<p class="message ' + item.role + '">' + esc(item.content) + '</p></div>').join("")
       : heading("What would you like to work on?", models.length ? "Choose a model and send a message." : "Add your API key to start chatting."))
-    + (busy ? small("Waiting for the provider…") : "") + '</div>'
+    + (busy ? small("Waiting for the provider…") : "")
+    + (targets[thread] ? panel(bold("Target · " + targets[thread].status),small(targets[thread].prompt),
+      targetRunning ? action("Pause target","pauseTarget") :
+        targets[thread].status !== "Complete" ? action("Resume target","resumeTarget") : "") : "") + '</div>'
     + (!models.length ? '<div class="actions">' + button("Add API key", "providers", "primary") + '</div>' : "")
     + '<form class="compose" data-form="chat"><textarea name="draft" rows="1" maxlength="12000" aria-label="Message" placeholder="Write a message…">' + esc(draft) + '</textarea><div class="between">'
-    + action("◉ Dictate", "dictate") + '<button class="primary" type="submit"' + (busy ? " disabled" : "") + '>Send</button></div></form>',
-  settings: () => heading("Settings") + list(row("API providers", "Connect directly with your API keys", "open", "providers"))
+    + actions(button("＋ Attach","attach"),action(voiceMode ? "Voice mode" : "Text mode","voiceMode"),action("Dictate", "dictate"))
+    + '<button class="primary" type="submit"' + (busy ? " disabled" : "") + '>Send</button></div>'
+    + (attachment ? actions(small(attachment),action("Remove","removeAttachment")) : "") + '</form>',
+  threads: () => heading("Chat history") + list(...Object.entries(stored("threads",{})).reverse().map(([id,items]) =>
+    row(items[0]?.content.slice(0,70) || "New chat","Saved on this device","thread",id))),
+  attach: () => heading("Add attachment","Up to 100 MB. Model and provider limits also apply.") + list(
+    row("Camera","Take a photo","pick","camera"),row("Upload photo","Choose an image","pick","photo"),
+    row("Upload file","Choose a document, video, audio or other file","pick","file"),
+    row("Target","Work through a multi-step task","open","target")),
+  target: () => heading("Target","Works while the app is open. Review after up to six model requests.")
+    + '<form data-form="target">' + field("What should the target accomplish?",
+          '<textarea name="target" rows="5" maxlength="4000" required placeholder="Example: Turn my notes into a study guide. Cover every topic, check for gaps, and finish with five practice questions."></textarea>')
+    + '<button class="primary" type="submit">Start target</button></form>',
+  voice: () => heading("Voice models","Select a realtime model separately. Voice mode currently uses Android dictation and playback in this chat.")
+    + actions(action("Refresh voice models","voices"),action(voiceMode ? "Switch to text" : "Switch to voice","voiceMode"))
+    + list(...voiceModels.map((m,i)=>row(m.label,m.providerName,"chooseVoice",i,voiceModel === m.provider + "/" + m.id ? "✓" : "›"))),
+  connectors: () => heading("MCP connectors","Connect an HTTPS Streamable HTTP server.") + button("Add MCP server","addServer","primary")
+    + list(...servers.map(s=>row(s.name,s.url,"server",s.id))),
+  addServer: () => heading("Add MCP server") + '<form data-form="mcp">'
+    + field("Name",'<input name="name" required>') + field("HTTPS endpoint",'<input name="url" type="url" required>')
+    + field("Bearer token (optional)",'<input name="token" type="password" autocomplete="off">')
+    + '<button class="primary" type="submit">Connect</button></form>',
+  tools: () => heading("Available tools") + list(...tools.map(t=>row(t.name,t.description || "MCP tool","tool",t.name)))
+    + action("Disconnect","disconnect"),
+  tool: () => heading(toolName,"Review the arguments before running this tool.")
+    + '<form data-form="tool">' + field("Arguments (JSON)",'<textarea name="arguments" rows="5">{}</textarea>')
+    + '<button class="primary" type="submit">Review and run</button></form>' + (toolResult ? panel(small(toolResult)) : ""),
+  settings: () => heading("Settings") + list(row("API providers", "Connect directly with your API keys", "open", "providers"),
+    row("Voice models","Separate from chat models","voices"),row("MCP connectors","Connect external MCP servers","connectors"))
     + field("Appearance", '<select name="theme">' + ["System", "Light", "Dark"].map((mode) => choice(mode, mode, mode === theme)).join("") + '</select>'),
   providers: () => heading("API providers", "Choose a provider and paste its API key.")
     + (connected ? list(...providers.map((item) => row(item.name,
@@ -147,7 +190,63 @@ const views = {
     + button("Manage providers", "providers", "primary"),
 };
 
-const parents = { settings:"chat", providers:"settings", keys:"providers", addKey:"keys", routing:"keys", models:"chat" };
+const parents = { settings:"chat", providers:"settings", keys:"providers", addKey:"keys", routing:"keys", models:"chat",
+  threads:"chat",attach:"chat",voice:"settings",connectors:"settings",addServer:"connectors",tools:"connectors",tool:"tools",target:"attach" };
+
+async function runTarget(prompt) {
+  if (busy || targetRunning) return;
+  if (!selected) { show("models","Choose a chat model for the target."); return; }
+  const active = thread;
+  const model = selected;
+  const existing = targets[active];
+  if (existing && !prompt && existing.provider !== model.provider) {
+    announce("Select the original provider before resuming this target."); return;
+  }
+  const item = prompt ? {prompt,steps:[],status:"Running",provider:model.provider} : existing;
+  if (!item) return;
+  if (prompt) {
+    targets[active] = item;
+    messages.push({role:"user",content:"Target: " + prompt});
+    saveThread();
+  }
+  targetRunning=true; targetStop=false; busy=true; item.status="Running";
+  show("chat","");
+  try {
+    for (let turn=0;turn<6 && !targetStop && thread===active && !document.hidden;turn++) {
+      const input = "Work on the next useful step toward this target. Use only the conversation and your own response. If outside work or input is required, set blocked to true. Reply as JSON with text, done (boolean), and blocked (boolean). Mark done only if the requested deliverable is present.\nTarget: " + item.prompt;
+      const context = messages.slice(-12).map(m=>({role:m.role,content:m.content}));
+      while (context[0]?.role === "assistant") context.shift();
+      const reply=await api("POST","/v1/chat",{provider:model.provider,model:model.id,messages:[...context,{role:"user",content:input}]});
+      if (thread !== active || targetStop || document.hidden) break;
+      let progress;
+      try { progress=JSON.parse(reply.text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi,"")); }
+      catch { progress={text:reply.text,blocked:true}; }
+      const update=typeof progress?.text === "string" && progress.text.trim() ? progress.text : reply.text;
+      item.steps.push(update.slice(0,300));
+      messages.push({role:"assistant",content:update,label:model.label,provider:model.provider});
+      saveThread();
+      if (progress?.done === true && progress?.blocked !== true) item.status="Complete";
+      else if (progress?.blocked === true) item.status="Needs review";
+      save("targets",targets);
+      if (page==="chat") show("chat");
+      if (item.status !== "Running") break;
+    }
+  } catch (error) { announce(error.message); }
+  finally {
+    if (item.status==="Running") item.status="Paused";
+    save("targets",targets);
+    targetRunning=false; busy=false;
+    if (page==="chat") show("chat");
+  }
+}
+
+function saveThread() {
+  const threads = stored("threads",{});
+  if (messages.length) threads[thread] = messages;
+  save("threads",threads);
+  save("messages",messages);
+  localStorage.setItem("thread",thread);
+}
 
 function show(next, notice) {
   if (!allowedPages.has(next)) return;
@@ -211,11 +310,13 @@ async function sendChat(model, text) {
   while (history[0]?.role !== "user") history.shift();
   show("chat", "");
   try {
-    const result = await api("POST", "/v1/chat", { provider:model.provider, model:model.id,
+    const result = await api("POST", "/v1/chat", { provider:model.provider, model:model.id, attach:!!attachment,
       messages:history.map(({ role, content }) => ({ role, content })) });
     if (run !== generation) return;
     messages.push({ role:"user", content:text }, { role:"assistant", content:result.text, label:model.label, provider:model.provider });
-    save("messages", messages);
+    saveThread();
+    attachment = "";
+    if (voiceMode) device?.speak(result.text);
     if (draft.trim() === text) { draft = ""; save("draft", draft); }
   } catch (error) {
     announce(error.message);
@@ -230,6 +331,26 @@ async function sendChat(model, text) {
 
 async function act(target, value) {
   switch (target) {
+    case "thread":
+      if (targetRunning) { announce("Pause the target before switching chats."); break; }
+      generation++; busy=false; saveThread(); thread=value; messages=stored("threads",{})[value] || [];
+      draft=""; attachment=""; save("draft",""); saveThread(); show("chat",""); break;
+    case "pick": device?.pick(value); break;
+    case "pauseTarget": targetStop=true; announce("Pausing after the active request."); break;
+    case "resumeTarget": await runTarget(); break;
+    case "removeAttachment": attachment=""; show("chat",""); break;
+    case "voiceMode": voiceMode=!voiceMode; show("chat",voiceMode ? "Voice mode uses this same conversation." : "Text mode."); break;
+    case "voices": show("voice","Checking enabled keys…"); voiceModels=(await api("GET","/v1/voice")).models;
+      if (!voiceModels.some(m=>voiceModel === m.provider + "/" + m.id)) { voiceModel=""; save("voiceModel",""); }
+      show("voice",voiceModels.length ? "" : "No realtime voice models found for enabled keys."); break;
+    case "chooseVoice": {
+      const m=voiceModels[Number(value)]; voiceModel=m.provider + "/" + m.id; save("voiceModel",voiceModel);
+      show("voice","Voice model preference saved."); break;
+    }
+    case "connectors": servers=(await api("GET","/v1/mcp")).servers; show("connectors",""); break;
+    case "server": serverId=value; tools=(await api("POST","/v1/mcp/"+value+"/tools",{})).tools || []; show("tools",""); break;
+    case "tool": toolName=value; toolResult=""; show("tool",""); break;
+    case "disconnect": await api("DELETE","/v1/mcp/"+serverId); await act("connectors"); break;
     case "open": show(value, ""); break;
     case "provider": activeProvider = value; show(getProvider()?.keys.length ? "keys" : "addKey", ""); break;
     case "keyPage": device?.keyPage(activeProvider); break;
@@ -240,10 +361,11 @@ async function act(target, value) {
       async () => { try { await api("DELETE", "/v1/keys/" + value); await refresh(); show("keys", "Key removed."); }
         catch (error) { announce(error.message); } }); break;
     case "newChat": {
+      if (targetRunning) { announce("Pause the target before starting a new chat."); break; }
       const reset = () => {
-        generation++; busy = false; messages = []; draft = ""; save("messages", []); save("draft", ""); show("chat", "");
+        generation++; busy = false; saveThread(); thread=String(Date.now()); messages = []; draft = ""; attachment=""; saveThread(); save("draft", ""); show("chat", "");
       };
-      if (messages.length || draft || busy) confirmAction("Start a new chat?", "This clears the current conversation on this device.", "Start new chat", reset);
+      if (messages.length || draft || busy) confirmAction("Start a new chat?", "Your current conversation stays in History.", "Start new chat", reset);
       else reset();
       break;
     }
@@ -277,6 +399,22 @@ document.addEventListener("submit", async (event) => {
   announce("Working…");
   const values = new FormData(form);
   try {
+    if (form.dataset.form === "target") await runTarget(String(values.get("target")).trim());
+    if (form.dataset.form === "mcp") {
+      await api("POST","/v1/mcp",Object.fromEntries(values));
+      await act("connectors"); announce("MCP server connected.");
+    }
+    if (form.dataset.form === "tool") {
+      const args = JSON.parse(values.get("arguments"));
+      if (!args || Array.isArray(args) || typeof args !== "object") throw Error("Enter a JSON object.");
+      const id = serverId, tool = toolName;
+      confirmAction("Run " + tool + "?", JSON.stringify(args), "Run tool", async () => {
+        try {
+          toolResult=JSON.stringify(await api("POST","/v1/mcp/"+id+"/call",{tool,arguments:args}));
+          show("tool","Tool completed.");
+        } catch (error) { announce(error.message); }
+      });
+    }
     if (form.dataset.form === "key") {
       const configuredProvider = activeProvider;
       const result = await api("POST", "/v1/keys", { provider:configuredProvider, secret:values.get("secret") });
@@ -308,6 +446,11 @@ globalThis.tomDictation = (text) => {
   save("draft", draft);
   show("chat", "Review the transcript before sending.");
   screen.querySelector("textarea").focus();
+};
+
+globalThis.tomAttachment = (name,error) => {
+  if (name) attachment=name;
+  show("chat",error || (name ? "Attachment ready." : "Could not open the picker."));
 };
 
 globalThis.tomBack = () => {
