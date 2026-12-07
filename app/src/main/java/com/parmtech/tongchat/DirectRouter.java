@@ -128,7 +128,8 @@ final class DirectRouter {
             JSONArray masked = new JSONArray();
             for (JSONObject entry : keys(source, provider, false)) {
                 masked.put(new JSONObject().put("id", entry.getString("id")).put("label", entry.getString("label"))
-                        .put("suffix", entry.getString("suffix")).put("verified", entry.getBoolean("verified")));
+                        .put("suffix", entry.getString("suffix")).put("verified", entry.getBoolean("verified"))
+                        .put("remainingCredits", entry.opt("remainingCredits")));
             }
             providers.put(new JSONObject().put("id", provider).put("name", name(provider)).put("keys", masked)
                     .put("enabled", pref.getBoolean("enabled") && !keys(source, provider, true).isEmpty())
@@ -344,16 +345,32 @@ final class DirectRouter {
                         keys(read(), provider, true).stream().noneMatch(item -> item.optString("id").equals(id))) continue;
             }
             try {
+                if (provider.equals("openrouter")) {
+                    String secret = credential.getString("secret");
+                    JSONObject data = call(provider,secret,"/key",null).optJSONObject("data");
+                    if (data != null && data.opt("limit_remaining") instanceof Number) {
+                        double remaining = data.getDouble("limit_remaining");
+                        recordCredits(id,remaining);
+                        if (remaining <= 0) throw new Failure(402,"This OpenRouter key has reached its credit limit.");
+                    }
+                }
                 String answer = send(provider, credential.getString("secret"), model, messages);
                 if (answer.trim().isEmpty()) throw new Failure(502, "The provider returned no text.");
                 return new JSONObject().put("text", answer);
             } catch (Failure error) {
                 if (error.status == 401) changeKey(id, false);
-                if (!backup || !(error.status == 401 || error.status == 403 || error.status == 429)) throw error;
+                if (!backup || !(error.status == 401 || error.status == 402 || error.status == 403 || error.status == 429)) throw error;
                 last = error;
             }
         }
         throw last == null ? new Failure(409, "The provider or its keys changed. Choose a model again.") : last;
+    }
+
+    private synchronized void recordCredits(String id,double remaining) throws Exception {
+        JSONObject next=copy();
+        for (JSONObject key : objects(next.getJSONArray("keys"))) {
+            if (key.getString("id").equals(id)) { key.put("remainingCredits",remaining); save(next); return; }
+        }
     }
 
     private static JSONArray messages(JSONArray input) throws Exception {
@@ -501,6 +518,7 @@ final class DirectRouter {
                             new String(read(error), StandardCharsets.UTF_8).contains("API_KEY_INVALID")) status = 401;
                 }
                 if (status == 401) throw new Failure(status, "The provider rejected this API key.");
+                if (status == 402) throw new Failure(status, "The provider reported insufficient credits. Check billing or add another key.");
                 if (status == 403) throw new Failure(status, "This key or account cannot access the requested provider or model.");
                 if (status == 429) throw new Failure(status, "The provider reported a rate limit or exhausted quota.");
                 throw new Failure(status, "The provider rejected the request (HTTP " + status + ").");

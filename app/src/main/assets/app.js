@@ -168,7 +168,8 @@ const views = {
       + panel(bold(item.enabled ? "Provider enabled" : "Provider disabled"),
         small(item.keys.some((credential) => credential.verified) ? "A verified key is available." : "Add a verified key to enable this provider."),
         action(item.enabled ? "Disable provider" : "Enable provider", "toggleProvider"))
-      + list(...item.keys.map((credential) => row(credential.label, "•••• " + credential.suffix + (credential.verified ? " · Verified" : " · Rejected"),
+      + list(...item.keys.map((credential) => row(credential.label, "•••• " + credential.suffix + (credential.verified ? " · Verified" : " · Rejected")
+        + (typeof credential.remainingCredits === "number" ? " · Key limit remaining: $" + credential.remainingCredits.toFixed(2) : ""),
         "remove", credential.id, "Remove")))
       + actions(button("+ Add key", "addKey", "primary"), button("Key routing", "routing"));
   },
@@ -236,6 +237,7 @@ async function runTarget(prompt) {
     if (item.status==="Running") item.status="Paused";
     save("targets",targets);
     targetRunning=false; busy=false;
+    if (item.status === "Complete" || item.status === "Needs review") device?.notifyStatus("Target " + item.status.toLowerCase(),item.prompt.slice(0,160));
     if (page==="chat") show("chat");
   }
 }
@@ -320,6 +322,7 @@ async function sendChat(model, text) {
     if (draft.trim() === text) { draft = ""; save("draft", draft); }
   } catch (error) {
     announce(error.message);
+    if (/credit|quota|rate limit/i.test(error.message)) device?.notifyStatus("TONG Chat needs attention",error.message);
     await refresh().catch(() => {});
   } finally {
     if (run === generation) {

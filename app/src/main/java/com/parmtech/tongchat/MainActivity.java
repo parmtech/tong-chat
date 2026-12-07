@@ -271,6 +271,25 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void notifyStatus(String title, String message) {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},109);
+                    return;
+                }
+                android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
+                if (manager == null || !manager.areNotificationsEnabled()) return;
+                manager.createNotificationChannel(new android.app.NotificationChannel("task-status","Task and API status",
+                        android.app.NotificationManager.IMPORTANCE_DEFAULT));
+                var launch = android.app.PendingIntent.getActivity(MainActivity.this,0,
+                        new Intent(MainActivity.this,MainActivity.class),android.app.PendingIntent.FLAG_IMMUTABLE);
+                manager.notify(31,new android.app.Notification.Builder(MainActivity.this,"task-status").setSmallIcon(R.drawable.ic_tom_router)
+                        .setContentTitle(title).setContentText(message).setContentIntent(launch).setAutoCancel(true).build());
+            });
+        }
+
+        @JavascriptInterface
         public void keyPage(String provider) {
             runOnUiThread(() -> {
                 try {
