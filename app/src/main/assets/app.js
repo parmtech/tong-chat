@@ -11,6 +11,9 @@ let attachment = "";
 let voiceMode = false;
 let voiceModels = [];
 let voiceModel = stored("voiceModel", "");
+let voiceChoice = null;
+let modelSearch = "";
+let playback;
 let servers = [];
 let serverId = "";
 let tools = [];
@@ -113,9 +116,24 @@ const field = (label, control) => '<label class="field">' + esc(label) + control
 const choice = (value, label, selected) => '<option value="' + esc(value) + '"' + (selected ? " selected" : "") + '>' + esc(label) + '</option>';
 const getProvider = () => providers.find((provider) => provider.id === activeProvider);
 const isModel = (model) => selected?.id === model.id && selected?.provider === model.provider;
+function modelRows(talking, query = "") {
+  const source = talking ? voiceModels : models;
+  const search = query.trim().toLowerCase();
+  const sorted = source.filter(m => [m.label,m.id,m.providerName].join(" ").toLowerCase().includes(search))
+    .sort((a,b)=>a.providerName.localeCompare(b.providerName) || a.label.localeCompare(b.label,undefined,{numeric:true}) || a.id.localeCompare(b.id));
+  let previous = "";
+  return sorted.length ? sorted.map(m => {
+    const group = previous === m.providerName ? "" : "<h3>" + esc(m.providerName) + "</h3>";
+    previous=m.providerName;
+    const checked=talking ? voiceModel === m.provider + "/" + m.id : isModel(m);
+    return group + row(m.label,m.id,talking ? "chooseVoice" : "choose",source.indexOf(m),checked ? "✓" : "›");
+  }).join("") : panel(small(search ? "No matching models." : "No compatible models found for enabled keys."));
+}
+const searchField = () => field("Search models",'<input type="search" name="modelSearch" autocomplete="off" placeholder="Model or provider">');
 
 const views = {
-  chat: () => '<div class="between">' + button((selected?.label || "Choose a model") + " ▾", "models")
+  chat: () => '<div class="between">' + actions(button("Text · " + (selected?.label || "Choose model") + " ▾", "models"),
+      action("Talking · " + (voiceChoice?.label || (voiceModel ? voiceModel.split("/").slice(1).join("/") : "Choose model")) + " ▾","voices"))
     + actions(button("History","threads"),action("+ New chat", "newChat")) + '</div>'
     + '<div class="story" role="log" aria-label="Conversation">'
     + (messages.length ? messages.map((item) => '<div>' + (item.role === "assistant" ? small(item.label) : "")
@@ -140,9 +158,9 @@ const views = {
     + '<form data-form="target">' + field("What should the target accomplish?",
           '<textarea name="target" rows="5" maxlength="4000" required placeholder="Example: Turn my notes into a study guide. Cover every topic, check for gaps, and finish with five practice questions."></textarea>')
     + '<button class="primary" type="submit">Start target</button></form>',
-  voice: () => heading("Voice models","Select a realtime model separately. Voice mode currently uses Android dictation and playback in this chat.")
+  voice: () => heading("Talking models","OpenAI Realtime and Gemini Live reply with audio. Dictated and typed turns share this chat.")
     + actions(action("Refresh voice models","voices"),action(voiceMode ? "Switch to text" : "Switch to voice","voiceMode"))
-    + list(...voiceModels.map((m,i)=>row(m.label,m.providerName,"chooseVoice",i,voiceModel === m.provider + "/" + m.id ? "✓" : "›"))),
+    + searchField() + '<div class="list" data-model-results>' + modelRows(true) + '</div>',
   connectors: () => heading("MCP connectors","Connect an HTTPS Streamable HTTP server.") + button("Add MCP server","addServer","primary")
     + list(...servers.map(s=>row(s.name,s.url,"server",s.id))),
   addServer: () => heading("Add MCP server") + '<form data-form="mcp">'
@@ -185,14 +203,13 @@ const views = {
       + '<label class="check"><input name="backup" type="checkbox"' + (item.backup ? " checked" : "") + '> Try a backup after eligible failures</label>'
       + '<button type="submit" class="primary">Save routing</button></form>' : button("Add a verified key", "addKey", "primary"));
   },
-  models: () => heading("Choose a model", "The catalog is filtered to enabled providers.")
-    + (models.length ? list(...models.map((item, index) => row(item.label, item.providerName, "choose", index, isModel(item) ? "✓" : "›")))
-      : panel(bold(loading ? "Loading models" : "No available models"), small("Add a verified key and enable a provider.")))
+  models: () => heading("Text models", "Available from enabled providers.")
+    + searchField() + '<div class="list" data-model-results>' + modelRows(false) + '</div>'
     + button("Manage providers", "providers", "primary"),
 };
 
 const parents = { settings:"chat", providers:"settings", keys:"providers", addKey:"keys", routing:"keys", models:"chat",
-  threads:"chat",attach:"chat",voice:"settings",connectors:"settings",addServer:"connectors",tools:"connectors",tool:"tools",target:"attach" };
+  threads:"chat",attach:"chat",voice:"chat",connectors:"settings",addServer:"connectors",tools:"connectors",tool:"tools",target:"attach" };
 
 async function runTarget(prompt) {
   if (busy || targetRunning) return;
@@ -255,6 +272,10 @@ function show(next, notice) {
   page = next;
   screen.classList.toggle("chat", next === "chat");
   screen.innerHTML = views[next]();
+  if (screen.querySelector('[name="modelSearch"]')) {
+    screen.querySelector('[name="modelSearch"]').value=modelSearch;
+    screen.querySelector("[data-model-results]").innerHTML=modelRows(next==="voice",modelSearch);
+  }
   document.querySelector("#back").hidden = page === "chat";
   for (const tab of document.querySelectorAll("nav [data-page]")) {
     if (tab.dataset.page === (page === "chat" || page === "models" ? "chat" : "settings")) tab.setAttribute("aria-current", "page");
@@ -273,6 +294,10 @@ async function refresh() {
     const [configuration, catalog] = await Promise.all([api("GET", "/v1/providers"), api("GET", "/v1/models")]);
     providers = configuration.providers;
     models = catalog.models;
+    voiceModels = voiceModels.filter(m=>providers.some(p=>p.id===m.provider && p.enabled));
+    if (voiceChoice && !voiceModels.some(m=>m.provider===voiceChoice.provider && m.id===voiceChoice.id)) {
+      voiceChoice=null; voiceModel=""; save("voiceModel",""); voiceMode=false;
+    }
     connected = true;
     if (selected && !models.some(isModel)) {
       selected = null;
@@ -295,30 +320,37 @@ async function changeProvider(changes) {
 async function chat() {
   const text = draft.trim();
   if (!text || busy) return;
-  if (!connected || !models.length) { show("providers", "Add a provider key first."); return; }
-  if (!selected) { show("models", "Choose a model first."); return; }
-  const chosen = selected;
+  if (!connected) { show("providers", "Add a provider key first."); return; }
+  if (voiceMode && !voiceChoice) { await act("voices"); return; }
+  if (voiceMode && attachment) { announce("Switch to text mode to send an attachment."); return; }
+  if (!voiceMode && !selected) { show("models", "Choose a text model first."); return; }
+  const chosen = voiceMode ? voiceChoice : selected;
+  const talking = voiceMode;
   const lastProvider = messages.findLast((item) => item.role === "assistant")?.provider;
   if (lastProvider && lastProvider !== chosen.provider) {
     confirmAction("Send context to " + chosen.providerName + "?",
-      "The recent conversation will be sent with your next message.", "Send", () => sendChat(chosen, text));
-  } else await sendChat(chosen, text);
+      "The recent conversation will be sent with your next message.", "Send", () => sendChat(chosen, text,talking));
+  } else await sendChat(chosen, text,talking);
 }
 
-async function sendChat(model, text) {
+async function sendChat(model, text, talking) {
   const run = generation;
   busy = true;
   const history = [...messages, { role:"user", content:text }].slice(-40);
   while (history[0]?.role !== "user") history.shift();
   show("chat", "");
   try {
-    const result = await api("POST", "/v1/chat", { provider:model.provider, model:model.id, attach:!!attachment,
+    const result = await api("POST", "/v1/chat", { provider:model.provider, model:model.id, attach:!!attachment, talking,
       messages:history.map(({ role, content }) => ({ role, content })) });
     if (run !== generation) return;
     messages.push({ role:"user", content:text }, { role:"assistant", content:result.text, label:model.label, provider:model.provider });
     saveThread();
     attachment = "";
-    if (voiceMode) device?.speak(result.text);
+    if (talking && result.audio) {
+      playback?.pause();
+      playback=new Audio("data:audio/wav;base64," + result.audio);
+      playback.play().catch(()=>announce("The reply was saved. Audio playback could not start."));
+    }
     if (draft.trim() === text) { draft = ""; save("draft", draft); }
   } catch (error) {
     announce(error.message);
@@ -342,13 +374,23 @@ async function act(target, value) {
     case "pauseTarget": targetStop=true; announce("Pausing after the active request."); break;
     case "resumeTarget": await runTarget(); break;
     case "removeAttachment": attachment=""; show("chat",""); break;
-    case "voiceMode": voiceMode=!voiceMode; show("chat",voiceMode ? "Voice mode uses this same conversation." : "Text mode."); break;
-    case "voices": show("voice","Checking enabled keys…"); voiceModels=(await api("GET","/v1/voice")).models;
-      if (!voiceModels.some(m=>voiceModel === m.provider + "/" + m.id)) { voiceModel=""; save("voiceModel",""); }
-      show("voice",voiceModels.length ? "" : "No realtime voice models found for enabled keys."); break;
+    case "voiceMode": voiceMode=!voiceMode;
+      if (voiceMode && !voiceChoice) { await act("voices"); break; }
+      if (!voiceMode) playback?.pause();
+      show("chat",voiceMode ? "Talking mode uses this same conversation." : "Text mode."); break;
+    case "voices": {
+      voiceModels=voiceModels.filter(m=>providers.some(p=>p.id===m.provider && p.enabled));
+      show("voice","Checking enabled keys…");
+      voiceModels=(await api("GET","/v1/voice")).models;
+      voiceChoice=voiceModels.find(m=>voiceModel === m.provider + "/" + m.id) || null;
+      if (!voiceChoice) { voiceModel=""; save("voiceModel",""); }
+      if (page==="voice") show("voice",voiceModels.length ? "" : "No realtime voice models found for enabled keys.");
+      break;
+    }
     case "chooseVoice": {
-      const m=voiceModels[Number(value)]; voiceModel=m.provider + "/" + m.id; save("voiceModel",voiceModel);
-      show("voice","Voice model preference saved."); break;
+      const m=voiceModels[Number(value)]; if (!m) break;
+      voiceChoice=m; voiceModel=m.provider + "/" + m.id; save("voiceModel",voiceModel);
+      voiceMode=true; modelSearch=""; show("chat","Talking model selected."); break;
     }
     case "connectors": servers=(await api("GET","/v1/mcp")).servers; show("connectors",""); break;
     case "server": serverId=value; tools=(await api("POST","/v1/mcp/"+value+"/tools",{})).tools || []; show("tools",""); break;
@@ -358,7 +400,7 @@ async function act(target, value) {
     case "provider": activeProvider = value; show(getProvider()?.keys.length ? "keys" : "addKey", ""); break;
     case "keyPage": device?.keyPage(activeProvider); break;
     case "reload": await refresh(); show(page, "Providers refreshed."); break;
-    case "choose": selected = models[Number(value)] || null; save("model", selected); show("chat", ""); break;
+    case "choose": selected = models[Number(value)] || null; save("model", selected); voiceMode=false; modelSearch=""; show("chat", ""); break;
     case "toggleProvider": await changeProvider({ enabled: !getProvider().enabled }); break;
     case "remove": confirmAction("Remove this API key?", "If it is the last verified key, the provider will be disabled.", "Remove",
       async () => { try { await api("DELETE", "/v1/keys/" + value); await refresh(); show("keys", "Key removed."); }
@@ -387,6 +429,10 @@ document.addEventListener("click", async (event) => {
 });
 
 document.addEventListener("input", (event) => {
+  if (event.target.name === "modelSearch") {
+    modelSearch=event.target.value;
+    screen.querySelector("[data-model-results]").innerHTML=modelRows(page==="voice",modelSearch);
+  }
   if (event.target.name === "draft") { draft = event.target.value; save("draft", draft); }
 });
 document.addEventListener("change", (event) => {

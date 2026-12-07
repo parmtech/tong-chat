@@ -166,7 +166,14 @@ final class DirectRouter {
             Map<String, JSONObject> found = new LinkedHashMap<>();
             for (JSONObject key : credentials) {
                 try {
-                    for (JSONObject model : objects(discover(provider, key.getString("secret")))) {
+                    JSONArray catalog = discover(provider, key.getString("secret"));
+                    synchronized (this) {
+                        JSONObject next=copy();
+                        for (JSONObject entry : keys(next,provider,true)) if (entry.getString("id").equals(key.getString("id"))) {
+                            entry.put("models",catalog); save(next); break;
+                        }
+                    }
+                    for (JSONObject model : objects(catalog)) {
                         if (model.optBoolean("voice")) found.put(model.getString("id"), model
                             .put("provider", provider).put("providerName", name(provider)));
                     }
@@ -305,6 +312,7 @@ final class DirectRouter {
         String provider = body.optString("provider");
         name(provider);
         String model = body.optString("model");
+        boolean talking = body.optBoolean("talking");
         JSONArray messages = messages(body.optJSONArray("messages"));
         if (body.has("attachmentData")) {
             String type = body.getString("attachmentType");
@@ -327,7 +335,7 @@ final class DirectRouter {
             JSONObject pref = preferences(source, provider);
             if (!pref.getBoolean("enabled")) throw new Failure(409, "Enable this provider before sending a message.");
             for (JSONObject key : keys(source, provider, true)) {
-                if (objects(key.getJSONArray("models")).stream().anyMatch(item -> !item.optBoolean("voice") && item.optString("id").equals(model))) available.add(key);
+                if (objects(key.getJSONArray("models")).stream().anyMatch(item -> item.optBoolean("voice") == talking && item.optString("id").equals(model))) available.add(key);
             }
             backup = pref.getBoolean("backup");
             preferred = pref.getString("preferred");
@@ -345,6 +353,7 @@ final class DirectRouter {
                         keys(read(), provider, true).stream().noneMatch(item -> item.optString("id").equals(id))) continue;
             }
             try {
+                if (talking) return VoiceTurn.run(provider,model,credential.getString("secret"),messages);
                 if (provider.equals("openrouter")) {
                     String secret = credential.getString("secret");
                     JSONObject data = call(provider,secret,"/key",null).optJSONObject("data");
@@ -426,7 +435,7 @@ final class DirectRouter {
                 boolean voice = false;
                 switch (provider) {
                     case "openai":
-                        voice = id.contains("realtime");
+                        voice = id.startsWith("gpt-realtime") && !id.matches(".*(whisper|transcrib|translation|translate).*");
                         if (!voice && (!(id.startsWith("gpt-") || id.matches("o[134](-.*)?")) ||
                                 id.matches(".*(image|realtime|audio|tts|transcrib|whisper|embedding|moderation|instruct|codex).*"))) continue;
                         break;

@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
         applyTheme((getResources().getConfiguration().uiMode & 0x30) == 0x20 ? "dark" : "light");
         setupInsets();
         web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
@@ -96,7 +97,7 @@ public final class MainActivity extends Activity {
                 if (type == null) return blocked();
                 try {
                     return new WebResourceResponse(type, "UTF-8", 200, "OK", headers(
-                            "Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                            "Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                             "X-Content-Type-Options", "nosniff"), getAssets().open(file.substring(1)));
                 } catch (IOException error) {
                     return blocked();

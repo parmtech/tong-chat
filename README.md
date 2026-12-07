@@ -45,7 +45,7 @@ The Android router tests use provider fixtures to verify endpoints, key handling
 ## Chat tools
 
 - **Attach** opens Camera, Upload photo, Upload file and Target. File selection caps size at 100 MB when Android reports it. This build sends supported images and PDFs to compatible OpenAI chat models, with a lower request limit.
-- **History** keeps conversation threads on the device. Text mode and Android dictation/playback share the selected thread. The separate realtime model preference is discoverable in Settings.
+- **Text** and **Talking** have separate, searchable model pickers sorted by provider and name. Talking uses OpenAI Realtime or Gemini Live when the enabled key discovers a compatible model. Dictation supplies editable text to the chosen model. Its spoken reply and transcript share the same thread as text replies. Turns are sequential so the next model sees the previous reply.
 - **MCP connectors** accept HTTPS Streamable HTTP endpoints with an optional bearer token. Discover tools and approve manual calls with JSON arguments.
 - **Target** works through up to six model requests per foreground run. Pause or resume from the chat. Android can notify you when a target completes, needs review or a provider reports a credit or quota error.
 - OpenRouter can report a key's configured remaining limit. Backup routing uses eligible provider errors from other providers and can also skip an OpenRouter key whose reported limit is exhausted.
