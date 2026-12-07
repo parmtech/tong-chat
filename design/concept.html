@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TONG Chat concept</title>
+<style>:root{color-scheme:light dark}body{margin:12px;color:light-dark(#222521,#f2f2eb);background:light-dark(#eeefe8,#191a18)}</style>
+<div id="tong-chat-combined" lang="en">
+  <div class="tr-preview">
+    <div class="tr-preview-controls">
+      <label class="tr-switcher">Screen <select aria-label="Choose a concept screen"></select></label>
+      <label class="tr-switcher">Theme <select data-theme aria-label="Choose preview theme"><option>Light</option><option>Dark</option></select></label>
+    </div>
+    <article class="tr-phone" aria-label="TONG Chat mobile concept">
+      <header class="tr-appbar">
+        <button data-route="history" type="button" aria-label="Chat history"><i data-lucide="panel-left" aria-hidden="true"></i><span aria-hidden="true">☰</span></button>
+        <strong>TONG Chat</strong>
+        <button data-route="settings" type="button" aria-label="Settings"><i data-lucide="settings-2" aria-hidden="true"></i><span aria-hidden="true">⚙</span></button>
+      </header>
+      <main></main>
+      <div class="tr-notice" role="status" hidden></div>
+      <nav class="tr-nav" aria-label="Main navigation">
+        <button data-route="chat" type="button"><i data-lucide="message-square" aria-hidden="true"></i>Chat</button>
+        <button data-route="studio" type="button"><i data-lucide="sparkles" aria-hidden="true"></i>Studio</button>
+        <button data-route="goals" type="button"><i data-lucide="list-checks" aria-hidden="true"></i>Goals</button>
+        <button data-route="settings" type="button"><i data-lucide="settings" aria-hidden="true"></i>Settings</button>
+      </nav>
+    </article>
+  </div>
+</div>
+<style>
+#tong-chat-combined{font:15px/1.45 Inter,system-ui,sans-serif;color-scheme:light dark}
+#tong-chat-combined *{box-sizing:border-box}
+#tong-chat-combined [hidden]{display:none!important}
+#tong-chat-combined .tr-preview{margin:auto;width:min(100%,421px);padding:0 2px}
+#tong-chat-combined .tr-preview-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+#tong-chat-combined .tr-switcher{display:flex;align-items:center;gap:6px;font-size:13px;min-width:0}
+#tong-chat-combined .tr-switcher select{font:inherit;color:light-dark(#20211f,#f4f3ee);background:light-dark(#f9f8f5,#232421);border:1px solid light-dark(#d9d9d1,#484b43);border-radius:8px;min-height:44px;padding:5px 8px;min-width:0;max-width:min(164px,60vw)}
+#tong-chat-combined .tr-phone{--surface:light-dark(#fcfbf8,#191a18);--copy:light-dark(#222521,#f2f2eb);--sub:light-dark(#5c6259,#bfc3b8);--line:light-dark(#dcded4,#3b4038);--panel:light-dark(#f0f1eb,#252823);--accent:light-dark(#345449,#c1d4c6);--on:light-dark(#fff,#202b23);--state:light-dark(#e6eee5,#29372e);border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--copy);min-height:593px;display:flex;flex-direction:column;overflow:hidden}
+#tong-chat-combined .tr-appbar{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:5px 8px}
+#tong-chat-combined .tr-appbar strong{font-size:18px;letter-spacing:-.025em;font-weight:670}
+#tong-chat-combined .tr-appbar svg+span{display:none}
+#tong-chat-combined .tr-phone main{flex:1;padding:13px 15px 14px;overflow-wrap:anywhere}
+#tong-chat-combined .tr-phone main:has(.tr-compose){display:flex;flex-direction:column}
+#tong-chat-combined .tr-phone h2,#tong-chat-combined .tr-phone h3,#tong-chat-combined .tr-phone p{margin:0}
+#tong-chat-combined .tr-phone h2{font-size:23px;line-height:1.2;letter-spacing:-.034em;font-weight:690}
+#tong-chat-combined .tr-phone h3{font-size:16px;font-weight:660}
+#tong-chat-combined .tr-heading{display:grid;gap:5px;margin-bottom:15px}
+#tong-chat-combined .tr-heading p,#tong-chat-combined .tr-phone small{font-size:13px;color:var(--sub)}
+#tong-chat-combined .tr-phone small{display:block;line-height:1.36}
+#tong-chat-combined .tr-phone button,#tong-chat-combined .tr-phone select,#tong-chat-combined .tr-phone input,#tong-chat-combined .tr-phone textarea{font:inherit;color:inherit}
+#tong-chat-combined .tr-phone button{min-height:44px;padding:6px 9px;border:0;border-radius:8px;background:transparent;overflow-wrap:anywhere}
+#tong-chat-combined :is(button,input,textarea,select):focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#tong-chat-combined .tr-phone .tr-primary{background:var(--accent);color:var(--on);font-weight:660;padding-inline:12px}
+#tong-chat-combined .tr-phone .tr-secondary{background:var(--panel);padding-inline:11px}
+#tong-chat-combined .tr-phone .tr-text{color:var(--accent);font-weight:640}
+#tong-chat-combined .tr-phone .tr-danger{border:1px solid var(--line)}
+#tong-chat-combined .tr-phone .tr-pill{font-size:12px;background:var(--state);padding:3px 7px;border-radius:5px;width:fit-content;color:var(--copy)}
+#tong-chat-combined .tr-phone .tr-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px;border-top:1px solid var(--line)}
+#tong-chat-combined .tr-nav button{font-size:13px;display:flex;justify-content:center;align-items:center;gap:4px;padding-inline:2px}
+#tong-chat-combined .tr-nav svg{width:14px;flex:none}
+#tong-chat-combined .tr-nav [aria-current]{background:var(--panel);font-weight:700;color:var(--accent)}
+#tong-chat-combined .tr-row,#tong-chat-combined .tr-between{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#tong-chat-combined .tr-between{justify-content:space-between}
+#tong-chat-combined .tr-stack{display:grid;gap:9px}
+#tong-chat-combined .tr-card{background:var(--panel);border-radius:10px;padding:12px;display:grid;gap:5px;margin:9px 0}
+#tong-chat-combined .tr-list{display:grid;margin:3px 0 10px}
+#tong-chat-combined .tr-phone .tr-list button{display:flex;align-items:center;justify-content:space-between;gap:7px;text-align:left;width:100%;border-radius:0;border-bottom:1px solid var(--line);padding:8px 1px;min-height:50px}
+#tong-chat-combined .tr-phone label.tr-field{display:grid;gap:3px;margin:0 0 9px;font-size:13px;font-weight:620}
+#tong-chat-combined .tr-field :is(input,textarea,select){background:var(--surface);border:1px solid var(--line);border-radius:8px;min-height:44px;width:100%;padding:7px 8px;font-weight:400}
+#tong-chat-combined .tr-field textarea{resize:vertical}
+#tong-chat-combined .tr-phone .tr-check{display:flex;gap:8px;align-items:center;min-height:44px}
+#tong-chat-combined .tr-check input{height:17px;width:17px;accent-color:var(--accent)}
+#tong-chat-combined .tr-phone .tr-section{margin:14px 0 5px}
+#tong-chat-combined .tr-phone .tr-note{font-size:13px;color:var(--sub);margin:8px 0}
+#tong-chat-combined .tr-notice{padding:7px 11px;background:var(--state);font-size:13px;border-top:1px solid var(--line)}
+#tong-chat-combined .tr-chat{display:grid;gap:9px;margin:15px 0 16px}
+#tong-chat-combined .tr-bubble{background:var(--panel);padding:8px 11px;border-radius:10px 10px 3px 10px;justify-self:end;max-width:88%}
+#tong-chat-combined .tr-compose{margin-top:auto;border-radius:11px;border:1px solid var(--line);padding:5px 6px}
+#tong-chat-combined .tr-compose input{width:100%;background:none;border:0;min-height:44px;padding:4px 6px}
+#tong-chat-combined .tr-segment{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:12px}
+#tong-chat-combined .tr-segment button{border:1px solid var(--line)}
+#tong-chat-combined .tr-segment [aria-pressed="true"]{background:var(--accent);color:var(--on)}
+#tong-chat-combined .tr-wave{display:flex;justify-content:center;align-items:center;gap:5px;color:var(--accent);height:50px}
+#tong-chat-combined .tr-wave b{width:4px;height:11px;background:currentColor;border-radius:3px}
+#tong-chat-combined .tr-wave b:nth-child(2n){height:22px}
+#tong-chat-combined .tr-wave b:nth-child(3n){height:32px}
+#tong-chat-combined .tr-wave b:nth-child(5){height:43px}
+#tong-chat-combined .tr-voice{min-height:157px;place-content:center;justify-items:center;text-align:center}
+#tong-chat-combined .tr-steps{padding-left:20px;display:grid;gap:6px;margin:3px 0 8px}
+#tong-chat-combined .tr-media{background:var(--panel);display:grid;place-items:center;min-height:132px;border-radius:10px;margin:10px 0;color:var(--sub)}
+#tong-chat-combined .tr-media button{font-size:23px;color:var(--accent)}
+#tong-chat-combined .tr-phone .tr-spaced{margin-top:10px}
+@media(max-width:345px){#tong-chat-combined .tr-phone main{padding-inline:9px}#tong-chat-combined .tr-nav button{font-size:12px}#tong-chat-combined .tr-nav svg{display:none}}
+</style>
+<script>
+(() => {
+  const root = document.getElementById("tong-chat-combined");
+  const main = root.querySelector("main");
+  const picker = root.querySelector("select");
+  const themePicker = root.querySelector("[data-theme]");
+  const notice = root.querySelector(".tr-notice");
+  const pages = {
+    welcome:"Get started",chat:"Chat",newChat:"New chat",history:"Chat history",models:"Chat model picker",actions:"Chat actions",attachments:"Attach files",
+    talk:"Talk controls",voiceModels:"Voice model picker",live:"Live voice",transcript:"Transcript review",
+    studio:"Media studio",mediaOptions:"Generation options",mediaProgress:"Generation progress",mediaResult:"Media result",library:"Media library",save:"Save to device",
+    goals:"Goals overview",newGoal:"Set a goal",goalReview:"Review goal",goalDetail:"Goal progress",approval:"Review approval",goalResult:"Goal result",
+    settings:"Settings",providers:"API providers",keys:"Provider keys",addKey:"Add an API key",routing:"Key routing",
+    connectors:"MCP connectors",addMcp:"Add an MCP server",permissions:"Tool permissions",usage:"Usage and limits",recovery:"Connection recovery"
+  };
+  const catalog = {
+    OpenAI:[["GPT","Chat"],["GPT mini","Chat"],["GPT Image","Image"],["GPT Realtime","Voice"],["OpenAI TTS","Audio"]],
+    Gemini:[["Gemini Flash","Chat"],["Gemini Pro","Chat"],["Gemini Image","Image"],["Gemini Omni","Video"],["Gemini Live","Voice"],["Gemini TTS","Audio"]],
+    Claude:[["Claude Sonnet","Chat"],["Claude Haiku","Chat"]],
+    OpenRouter:[["Llama","Chat"]],
+  };
+  const key = (name, suffix, valid = true) => ({name,suffix,valid});
+  const providers = {
+    OpenAI:{on:true,keys:[key("Personal","A72F"),key("Studio","91B2")]},
+    Gemini:{on:true,keys:[key("Personal","C114"),key("Projects","6D08")]},
+    Claude:{on:false,keys:[key("Work","E44A")]},
+    OpenRouter:{on:false,keys:[]}
+  };
+  const state = {
+    page:"chat",provider:"OpenAI",chatModel:"Gemini Flash",voiceModel:"Gemini Live",mediaType:"Video",mediaModel:"Gemini Omni",
+    prompt:"Sunrise over a wheat field. Slow camera glide through morning mist.",goal:"Prepare a weekly research brief from my selected sources.",
+    cadence:"Every 24 hours",budget:"US$5 per run",goalStatus:"Running",mediaStatus:"Generating",saved:false,
+    approval:"Awaiting approval",draft:"",last:"",fresh:false,transcript:"Turn the sunrise outline into a short video.",
+    muted:false,returnTo:"chat",policy:"Primary, then backup",connector:false,priority:"Personal",selectedKey:0,
+    attachment:"",chatMedia:false
+  };
+  const esc = (text) => String(text).replace(/[&<>"']/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
+  const title = (name, sub = "") => '<div class="tr-heading"><h2>' + esc(name) + '</h2>' + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div>';
+  const button = (label, target, css = "tr-secondary") => '<button type="button" class="' + css + '" data-route="' + target + '">' + esc(label) + '</button>';
+  const action = (label, id, css = "tr-secondary", value = "") => '<button type="button" class="' + css + '" data-action="' + id + '" data-value="' + esc(value) + '">' + esc(label) + '</button>';
+  const choices = (...items) => '<div class="tr-row">' + items.join("") + '</div>';
+  const card = (...items) => '<div class="tr-card">' + items.join("") + '</div>';
+  const list = (...items) => '<div class="tr-list">' + items.join("") + '</div>';
+  const meta = (text) => '<small>' + esc(text) + '</small>';
+  const name = (text) => '<b>' + esc(text) + '</b>';
+  const pill = (text) => '<span class="tr-pill">' + esc(text) + '</span>';
+  const field = (label, control) => '<label class="tr-field">' + esc(label) + control + '</label>';
+  const input = (id,value = "",placeholder = "") => '<input name="' + id + '" value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" autocomplete="off">';
+  const area = (id,value,rows = 3) => '<textarea rows="' + rows + '" name="' + id + '">' + esc(value) + '</textarea>';
+  const select = (id, values, current) => '<select name="' + id + '">' + values.map(value => '<option' + (value === current ? ' selected' : '') + '>' + esc(value) + '</option>').join("") + '</select>';
+  const row = (heading, detail, id, value = "", tail = "›") => '<button type="button" data-action="' + id + '" data-value="' + esc(value) + '"><span>' + name(heading) + (detail ? meta(detail) : '') + '</span><span>' + esc(tail) + '</span></button>';
+  const link = (heading,detail,route) => row(heading,detail,"navigate",route);
+  const opts = (kind) => Object.entries(catalog).flatMap(([provider,models]) => {
+    const connection = providers[provider];
+    if (!connection.on || !connection.keys.some(item => item.valid)) return [];
+    return models.filter(item => item[1] === kind).map(([model]) => ({provider,model}));
+  });
+  const validModel = (kind,current) => opts(kind).find(item => item.model === current)?.model ?? "";
+  const wave = '<div class="tr-wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>';
+
+  const screens = {
+    welcome:() => title("Welcome to TONG Chat","Connect a provider to start.") + card(name("Interface language"),meta("English")) + choices(button("Add API provider","providers","tr-primary"),button("Explore chat","chat")),
+    chat:() => '<div class="tr-between">' + button((state.chatModel || "Choose model") + "  ▾","models") + button("+ New chat","newChat") + '</div>'
+      + '<div class="tr-chat"><h2>What would you like to make?</h2>'
+      + (state.fresh ? "" : '<p class="tr-bubble">Outline a short sunrise video.</p><div>' + meta("Gemini Flash · Sample reply") + '<p>Start in the mist. Glide over the wheat fields, then hold on the first light.</p></div>' + choices(action("Make video","inlineVideo"),button("Create goal","newGoal")))
+      + (state.last ? '<p class="tr-bubble">' + esc(state.last) + '</p>' : '') + (state.attachment ? pill(state.attachment) : "")
+      + (state.chatMedia ? card(name(state.mediaType + " · " + state.mediaStatus),button(state.mediaStatus === "Complete" ? "Open result" : "View progress",state.mediaStatus === "Complete" ? "mediaResult" : "mediaProgress","tr-text")) : "") + '</div>'
+      + '<form class="tr-compose" data-form="chat">' + input("draft",state.draft,"Write a message or ask to create media…").replace("<input ","<input aria-label=\"Message\" ")
+      + '<div class="tr-between">' + choices('<button type="button" class="tr-secondary" data-route="actions" aria-label="Chat actions">＋</button>',button("◉ Talk","talk","tr-text")) + '<button type="submit" class="tr-primary">Send</button></div></form>',
+    newChat:() => title("New chat","Choose the model for this conversation.") + card(name(state.chatModel || "No model selected"),meta("Applies to the next message.")) + choices(action("Start chat","startChat","tr-primary"),button("Change model","models")),
+    history:() => title("Chat history") + list(link("Sunrise film","Today · Gemini Flash","chat"),link("Weekly research brief","Yesterday · GPT","chat")) + button("New chat","newChat","tr-primary"),
+    models:() => title("Choose a chat model","Models from enabled providers with verified keys.") + modelRows("Chat","setChat",state.chatModel) + button("Manage providers","providers"),
+    actions:() => title("Create from this chat") + list(link("Attach a file","Photo, video, audio or document","attachments"),row("Generate an image","Create a new image in this chat.","inlineMedia","Image"),row("Generate a video","Run video generation as a task.","inlineMedia","Video"),row("Generate audio","Create spoken audio.","inlineMedia","Audio"),link("Set a goal","Continue work in the background.","newGoal")),
+    attachments:() => title("Attach files") + list(row("Photo or video","Android Photo Picker","attach","Sunrise reference.jpg"),row("Audio or document","Android Files","attach","Project notes.pdf")) + button("Back to chat","chat"),
+    talk:() => title("Talk","Choose how you want to speak.") + card(name("Live conversation model"),meta(state.voiceModel || "Choose a voice model")) + choices(button("Change voice model","voiceModels"),button("Start live voice","live","tr-primary"))
+      + '<h3 class="tr-section">Dictation</h3>' + meta("Review the transcript before sending.") + '<div class="tr-spaced">' + button("Review sample transcript","transcript") + '</div>',
+    voiceModels:() => title("Choose a voice model","Your chat model stays selected separately.") + modelRows("Voice","setVoice",state.voiceModel) + button("Back to Talk","talk"),
+    live:() => title("Live voice",state.voiceModel || "Choose a voice model to begin.") + '<div class="tr-card tr-voice">' + wave + name(state.muted ? "Microphone muted" : "Listening") + meta("Sample session") + '</div>'
+      + choices(action(state.muted ? "Unmute" : "Mute","mute"),button("Review transcript","transcript"),button("End","talk","tr-primary")),
+    transcript:() => title("Review transcript") + field("Your words",area("transcript",state.transcript)) + choices(action("Use in chat","useTranscript","tr-primary"),button("Talk again","talk")),
+    studio:() => title(state.returnTo === "chat" ? "Create from chat" : "Media studio")
+      + '<div class="tr-segment">' + ["Image","Video","Audio"].map(type => '<button data-action="mediaType" data-value="' + type + '" aria-pressed="' + (type === state.mediaType) + '">' + type + '</button>').join("") + '</div>'
+      + field("Prompt",area("prompt",state.prompt)) + card(name(state.mediaModel || "Choose a media model"),meta(mediaFormat())) + choices(action("Generate","generate","tr-primary"),button("Options","mediaOptions"),button("Library","library")),
+    mediaOptions:() => title("Generation options",state.mediaType + " · " + mediaFormat()) + field("Model",select("mediaModel",opts(state.mediaType).map(item => item.model),state.mediaModel))
+      + (state.mediaType === "Audio" ? field("Voice",select("voiceStyle",["Natural","Warm","Calm"],"Natural")) : field("Aspect ratio",select("aspect",["9:16","16:9","1:1"],state.aspect || "9:16")))
+      + (state.mediaType === "Video" ? field("Duration",select("duration",["8 seconds","12 seconds"],state.duration || "8 seconds")) : "")
+      + card(name("Cost estimate"),meta("Shown before submitting when the provider supplies one.")) + action("Apply options","applyMedia","tr-primary"),
+    mediaProgress:() => title("Generation progress",state.mediaModel || "Media generation") + card(pill(state.mediaStatus),name(state.mediaType + " generation"),'<ol class="tr-steps"><li>Request accepted</li><li>Provider job started</li><li>' + esc(state.mediaStatus === "Canceled" ? "Canceled" : "Waiting for result") + '</li></ol>')
+      + choices(state.mediaStatus === "Canceled" ? button("Back to Studio","studio","tr-primary") : action("View sample result","finishMedia","tr-primary"),state.mediaStatus === "Canceled" ? "" : action("Cancel","cancelMedia"),button("Back to chat","chat")),
+    mediaResult:() => title("Media result",mediaFormat()) + '<div class="tr-media"><button type="button" data-action="playSample" aria-label="Play sample preview">▶</button></div>' + card(name("Sunrise over the fields"),meta(state.saved ? "Saved to this device" : "Ready to save")) + choices(button("Save to device","save","tr-primary"),action("Share","share"),button("Back to chat","chat")),
+    library:() => title("Media library") + list(link("Sunrise over the fields",state.saved ? mediaFormat() + " · On device" : mediaFormat() + " · Available to download","mediaResult"),link("Research brief narration","MP3 · On device","mediaResult")) + button("Open Studio","studio"),
+    save:() => title("Save to this device") + field("Filename",input("filename","sunrise-over-the-fields" + (state.mediaType === "Audio" ? ".mp3" : state.mediaType === "Image" ? ".png" : ".mp4"))) + card(name("Save location"),meta(state.mediaType === "Audio" ? "Music / TONG Chat" : state.mediaType === "Image" ? "Pictures / TONG Chat" : "Movies / TONG Chat")) + action("Save file","saveFile","tr-primary"),
+    goals:() => title("Goals","Long-running work, progress and approvals.") + card(pill(state.goalStatus),name("Weekly research brief"),meta("Repeats daily · Last checkpoint saved"),button("View progress","goalDetail","tr-text"))
+      + list(link("Save the latest brief to Drive",state.approval,"approval"),link("Last completed brief","Result available","goalResult")) + button("+ New goal","newGoal","tr-primary"),
+    newGoal:() => title("Set a goal") + field("Goal",area("goal",state.goal)) + field("Cadence",select("cadence",["Run once","Every hour","Every 24 hours","Every week"],state.cadence)) + field("Spending limit",select("budget",["US$2 per run","US$5 per run","US$10 per run"],state.budget)) + action("Review goal","reviewGoal","tr-primary"),
+    goalReview:() => title("Review goal",state.goal) + card(name("Plan"),'<ol class="tr-steps"><li>Read approved sources</li><li>Draft the next brief</li><li>Deliver it here for review</li></ol>') + card(name("Schedule and limit"),meta(state.cadence + " · " + state.budget + " · Approval before external writes")) + choices(action("Start background work","startGoal","tr-primary"),button("Edit","newGoal")),
+    goalDetail:() => title("Goal progress","Weekly research brief") + card(pill(state.goalStatus),name("Next run"),meta(state.cadence + " · " + state.budget)) + card(name("Latest checkpoint"),'<ol class="tr-steps"><li>Sources read</li><li>Draft prepared</li><li>' + esc(state.approval) + '</li></ol>') + choices(action(state.goalStatus === "Paused" ? "Resume" : "Pause","pauseGoal"),action("Stop","stopGoal","tr-danger"),button("Review approval","approval","tr-primary")),
+    approval:() => title("Review approval","Create a new document in Google Drive.") + card(name("Weekly research brief"),meta("Destination · My Drive / Research briefs"),meta("Connector · Drive / create file"),pill(state.approval)) + choices(action("Allow once","approve","tr-primary"),action("Decline","decline"),button("View goal","goalDetail")),
+    goalResult:() => title("Goal result","Weekly research brief") + card(pill("Complete"),name("This week’s findings"),meta("Draft ready. The goal can run again on its schedule.")) + choices(button("Open media library","library"),button("View goal","goalDetail","tr-primary")),
+    settings:() => title("Settings") + list(link("API providers","Keys, model access and routing","providers"),link("Voice models","Choose the model used in Talk","voiceModels"),link("MCP connectors","Connected services and tool permissions","connectors"),link("Usage and limits","Task budget and provider spending","usage"),link("Connection recovery","Offline and interrupted work","recovery")) + field("Appearance",select("appearance",["System","Light","Dark"],state.appearance || "System")),
+    providers:() => title("API providers","Open a provider to manage its keys.") + list(...Object.entries(providers).map(([provider,config]) => row(provider,(config.on ? "Enabled" : "Disabled") + " · " + config.keys.length + (config.keys.length === 1 ? " key" : " keys"),"provider",provider))) + button("Key routing","routing"),
+    keys:() => {
+      const config = providers[state.provider];
+      const hasKey = config.keys.some(item => item.valid);
+      return title(state.provider + " keys","Add and manage multiple keys for this provider.")
+        + card(pill(config.on ? "Enabled" : "Disabled"),meta(hasKey ? "At least one verified key is available." : "Add a verified key to enable this provider."),action(config.on ? "Disable provider" : "Enable provider","toggleProvider","tr-secondary"))
+        + list(...config.keys.map((entry,index) => row(entry.name,"•••• " + entry.suffix + " · " + (entry.valid ? "Verified" : "Needs verification"),"keyView",index,"›")))
+        + choices(button("+ Add key","addKey","tr-primary"),button("Routing","routing"));
+    },
+    addKey:() => title("Add an API key",state.provider + " · Prototype") + field("Key label",input("keyName","","Example: Work account")) + card(name("Sample credential · •••• K41D"),meta("This concept uses sample credentials.")) + choices(action("Verify and save sample","addKey","tr-primary"),button("Cancel","keys")),
+    routing:() => title("Key routing",state.provider + " · Choose which verified key to try first.") + field("Primary key",select("priority",providers[state.provider].keys.filter(item => item.valid).map(item => item.name),state.priority))
+      + field("Policy",select("policy",["Primary only","Primary, then backup"],state.policy)) + card(name("Backup keys"),meta("Use backups for eligible failures before work starts.")) + action("Save routing","saveRouting","tr-primary"),
+    connectors:() => title("MCP connectors") + list(link("Google Drive","Connected · Selected files","permissions"),...(state.connector ? [link("Sample workspace","Connected · Test server","permissions")] : [])) + button("+ Add server","addMcp","tr-primary"),
+    addMcp:() => title("Add an MCP server") + field("Name",input("connectorName","Sample workspace")) + field("HTTPS endpoint",input("endpoint","https://example.com/mcp")) + field("Authentication",select("auth",["OAuth","API token"],"OAuth")) + action("Test sample connection","connect","tr-primary"),
+    permissions:() => title("Tool permissions","Google Drive · Selected files") + card('<label class="tr-check"><input type="checkbox" checked> Read selected files</label>','<label class="tr-check"><input type="checkbox"> Create documents</label>',meta("External writes require action approval.")) + action("Save permissions","savePermissions","tr-primary"),
+    usage:() => title("Usage and limits") + card(name("Current goal budget"),meta(state.budget + " · Applies to each scheduled run")) + card(name("Provider usage"),meta("OpenAI · Chat and image"),meta("Gemini · Voice and video")) + button("Edit goal limits","newGoal","tr-primary"),
+    recovery:() => title("Connection recovery") + card(pill("Offline · Sample"),name("Draft saved on this device"),meta("Previously submitted server jobs can keep running.")) + choices(action("Retry connection","retry","tr-primary"),button("View last goal status","goalDetail")),
+    keyDetail:() => {
+      const item = providers[state.provider].keys[state.selectedKey];
+      if (!item) return screens.keys();
+      return title("Key details",state.provider) + card(name(item.name),meta("•••• " + item.suffix),pill(item.valid ? "Verified" : "Needs verification")) + choices(action("Remove key","removeKey","tr-danger"),button("Back to keys","keys","tr-primary"));
+    }
+  };
+  pages.keyDetail = "Key details";
+
+  function mediaFormat() {
+    if (state.mediaType === "Image") return (state.aspect || "1:1") + " · PNG";
+    if (state.mediaType === "Audio") return (state.voiceStyle || "Natural") + " · MP3";
+    return (state.aspect || "9:16") + " · " + (state.duration || "8 seconds") + " · MP4";
+  }
+
+  function modelRows(kind,id,current) {
+    const options = opts(kind);
+    return options.length ? list(...options.map(({model,provider}) => row(model,provider + " · " + kind,id,model,model === current ? "✓" : "›")))
+      : card(name("No compatible model available"),meta("Enable a provider with a verified key."));
+  }
+
+  function show(page,message = "") {
+    if (!screens[page]) return;
+    state.page = page;
+    picker.value = page;
+    main.innerHTML = screens[page]();
+    notice.hidden = !message;
+    notice.textContent = message;
+    const active = ["chat","studio","goals","settings"].includes(page) ? page : (
+      ["mediaOptions","mediaProgress","mediaResult","library","save"].includes(page) ? "studio" :
+      ["newGoal","goalReview","goalDetail","approval","goalResult"].includes(page) ? "goals" :
+      ["providers","keys","addKey","routing","keyDetail","connectors","addMcp","permissions","usage","recovery"].includes(page) ? "settings" : "chat"
+    );
+    for (const item of root.querySelectorAll("nav button")) {
+      if (item.dataset.route === active) item.setAttribute("aria-current","page");
+      else item.removeAttribute("aria-current");
+    }
+    globalThis.lucide?.createIcons({ attrs:{width:16,height:16} });
+  }
+
+  function selectMedia(type) {
+    state.mediaType = type;
+    state.mediaModel = opts(type)[0]?.model || "";
+  }
+
+  function patchModels() {
+    state.chatModel = validModel("Chat",state.chatModel);
+    state.voiceModel = validModel("Voice",state.voiceModel);
+    state.mediaModel = validModel(state.mediaType,state.mediaModel);
+  }
+
+  function data(fieldName) {
+    return main.querySelector('[name="' + fieldName + '"]')?.value.trim() || "";
+  }
+
+  function navigate(page) {
+    if (page === "studio" && state.page !== "mediaOptions") state.returnTo = "studio";
+    if (page === "live" && !state.voiceModel) { show("voiceModels","Choose a voice model first."); return; }
+    show(page);
+  }
+
+  function act(id,value) {
+    const config = providers[state.provider];
+    switch(id) {
+      case "navigate": navigate(value); break;
+      case "startChat": state.fresh = true; state.last = ""; state.draft = ""; state.chatMedia = false; state.attachment = ""; show("chat"); break;
+      case "setChat": state.chatModel = value; show("chat"); break;
+      case "setVoice": state.voiceModel = value; show("talk"); break;
+      case "attach": state.attachment = value; show("chat","Sample attachment added."); break;
+      case "inlineVideo": case "inlineMedia": selectMedia(value || "Video"); state.returnTo = "chat"; show("studio"); break;
+      case "mediaType": state.prompt = data("prompt"); selectMedia(value); show("studio"); break;
+      case "mute": state.muted = !state.muted; show("live"); break;
+      case "useTranscript": state.draft = data("transcript"); show("chat"); main.querySelector('[name="draft"]').focus(); break;
+      case "applyMedia":
+        state.mediaModel = data("mediaModel"); state.aspect = data("aspect"); state.duration = data("duration"); state.voiceStyle = data("voiceStyle");
+        show("studio"); break;
+      case "generate":
+        state.prompt = data("prompt");
+        if (!state.prompt || !state.mediaModel) { show("studio","Enter a prompt and choose a compatible model."); break; }
+        state.mediaStatus = "Generating"; state.saved = false; state.chatMedia = state.returnTo === "chat"; show("mediaProgress"); break;
+      case "cancelMedia": state.mediaStatus = "Canceled"; show("mediaProgress"); break;
+      case "finishMedia": state.mediaStatus = "Complete"; show("mediaResult"); break;
+      case "playSample": show("mediaResult","Sample preview. The Android build will play the generated file."); break;
+      case "share": show("mediaResult","The Android share sheet opens here."); break;
+      case "saveFile": state.saved = true; show("mediaResult","Sample file saved."); break;
+      case "reviewGoal":
+        state.goal = data("goal"); state.cadence = data("cadence"); state.budget = data("budget");
+        if (!state.goal) { show("newGoal","Enter a goal to continue."); break; }
+        show("goalReview"); break;
+      case "startGoal": state.goalStatus = "Running"; show("goalDetail","Sample goal started."); break;
+      case "pauseGoal": state.goalStatus = state.goalStatus === "Paused" ? "Running" : "Paused"; show("goalDetail"); break;
+      case "stopGoal": state.goalStatus = "Stopped"; show("goalDetail"); break;
+      case "approve": state.approval = "Approved"; show("goalDetail"); break;
+      case "decline": state.approval = "Declined"; show("goalDetail"); break;
+      case "provider": state.provider = value; show("keys"); break;
+      case "toggleProvider":
+        if (!config.keys.some(item => item.valid)) { show("addKey","At least one verified key is required."); break; }
+        config.on = !config.on; patchModels(); show("keys"); break;
+      case "keyView": state.selectedKey = Number(value); show("keyDetail"); break;
+      case "addKey": {
+        const label = data("keyName") || "Key " + (config.keys.length + 1);
+        config.keys.push(key(label,(41222 + config.keys.length).toString(16).toUpperCase()));
+        config.on = true; show("keys","Sample key verified. Provider enabled."); break;
+      }
+      case "removeKey":
+        config.keys.splice(state.selectedKey,1);
+        if (!config.keys.some(item => item.valid)) config.on = false;
+        patchModels(); show("keys","Sample key removed."); break;
+      case "saveRouting": state.priority = data("priority"); state.policy = data("policy"); show("keys","Sample routing saved."); break;
+      case "connect": state.connector = true; show("connectors","Sample tools discovered."); break;
+      case "savePermissions": show("connectors","Sample permissions saved."); break;
+      case "retry": show("chat","Sample connection restored."); break;
+    }
+  }
+
+  for (const [page,label] of Object.entries(pages)) picker.add(new Option(label,page));
+  function setTheme(theme) {
+    state.appearance = theme;
+    root.style.colorScheme = theme === "System" ? "light dark" : theme.toLowerCase();
+    themePicker.value = theme === "System" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "Dark" : "Light") : theme;
+    const setting = main.querySelector('[name="appearance"]');
+    if (setting) setting.value = theme;
+  }
+  setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "Dark" : "Light");
+  picker.addEventListener("change", () => {
+    if (picker.value === "studio") state.returnTo = "studio";
+    show(picker.value);
+  });
+  root.addEventListener("click", (event) => {
+    const target = event.target.closest("button");
+    if (!target) return;
+    if (target.dataset.route) navigate(target.dataset.route);
+    if (target.dataset.action) act(target.dataset.action,target.dataset.value);
+  });
+  root.addEventListener("input", (event) => {
+    if (event.target.name === "draft") state.draft = event.target.value;
+    if (event.target.name === "prompt") state.prompt = event.target.value;
+  });
+  root.addEventListener("change", (event) => {
+    if (event.target === themePicker || event.target.name === "appearance") setTheme(event.target.value);
+  });
+  root.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!state.draft.trim()) return;
+    const match = state.draft.match(/^\/(image|video|audio)\s+(.+)$/i);
+    if (match) {
+      selectMedia(match[1][0].toUpperCase() + match[1].slice(1).toLowerCase());
+      state.prompt = match[2]; state.draft = ""; state.returnTo = "chat"; show("studio"); return;
+    }
+    if (!state.chatModel) { show("models","Choose a chat model before sending."); return; }
+    state.last = state.draft.trim(); state.draft = ""; show("chat","Sample message sent with " + state.chatModel + ".");
+  });
+  show("chat");
+})();
+</script>
+
+</html>

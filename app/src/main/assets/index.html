@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TONG Chat</title>
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header><button id="back" class="icon" type="button" aria-label="Back" hidden>‹</button><strong>TONG Chat</strong><button id="headSettings" class="icon" type="button" data-page="settings" aria-label="Settings">⚙</button></header>
+    <main id="screen" aria-live="off"></main>
+    <aside id="status" role="status" hidden></aside>
+    <nav aria-label="Main navigation">
+      <button type="button" data-page="chat">Chat</button>
+      <button type="button" data-page="settings">Settings</button>
+    </nav>
+  </div>
+  <dialog id="confirmation" aria-labelledby="dialogTitle">
+    <h2 id="dialogTitle"></h2><p id="dialogMessage"></p>
+    <div class="actions">
+      <button id="dialogCancel" type="button" class="secondary">Cancel</button>
+      <button id="dialogConfirm" type="button" class="primary">Continue</button>
+    </div>
+  </dialog>
+</body>
+</html>
