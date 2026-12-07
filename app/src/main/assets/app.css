@@ -11,6 +11,9 @@ header #headSettings{margin-left:auto}
 button,input,textarea,select{font:inherit;color:inherit}
 button{min-height:48px;border:0;border-radius:8px;padding:5px 10px;background:transparent;text-align:center}
 button.icon{width:48px;display:grid;place-items:center;font-size:22px}
+.chat-icon svg{width:22px;height:22px}
+.chat-icon[aria-pressed=true]{background:var(--accent);color:var(--on)}
+.chat-icon:not(.primary):not([aria-pressed=true]){background:var(--panel)}
 button:disabled{opacity:.55}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .primary{background:var(--accent);color:var(--on);font-weight:670}

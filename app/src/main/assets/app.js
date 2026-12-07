@@ -111,6 +111,22 @@ const panel = (...items) => '<div class="card">' + items.join("") + '</div>';
 const list = (...items) => '<div class="list">' + items.join("") + '</div>';
 const button = (title, target, style = "secondary") => '<button type="button" data-page="' + target + '" class="' + style + '">' + esc(title) + '</button>';
 const action = (title, target, style = "secondary") => '<button type="button" data-action="' + target + '" class="' + style + '">' + esc(title) + '</button>';
+const glyphs = {
+  mic:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/>',
+  wave:'<path d="M2 11v2m4-6v10m4-14v18m4-16v14m4-12v10m4-6v2"/>',
+  send:'<path d="M12 20V4m-7 7 7-7 7 7"/>',
+  attach:'<path d="M12 5v14M5 12h14"/>',
+  history:'<path d="M3 12a9 9 0 1 1 3 7m-3-7V5m0 7h7m2-5v5l3 2"/>',
+  newChat:'<path d="M13 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8M10 14l1-4 7-7 3 3-7 7z"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  refresh:'<path d="M20 7a8 8 0 1 0 0 10m0-10V3m0 4h-4"/>'
+};
+const glyph = (name) => '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + glyphs[name] + '</svg>';
+function iconButton(name, label, binding, target = "", options = "") {
+  return '<button type="' + (binding === "submit" ? "submit" : "button") + '" class="icon chat-icon' + (binding === "submit" ? " primary" : "") +
+    '" aria-label="' + esc(label) + '" title="' + esc(label) + '"' +
+    (binding === "submit" ? "" : ' data-' + binding + '="' + target + '"') + options + '>' + glyph(name) + '</button>';
+}
 const row = (title, detail, target, value = "", tail = "›") => '<button type="button" class="row" data-action="' + target + '" data-value="' + esc(value) + '"><span>' + bold(title) + small(detail) + '</span><span>' + esc(tail) + '</span></button>';
 const field = (label, control) => '<label class="field">' + esc(label) + control + '</label>';
 const choice = (value, label, selected) => '<option value="' + esc(value) + '"' + (selected ? " selected" : "") + '>' + esc(label) + '</option>';
@@ -134,7 +150,7 @@ const searchField = () => field("Search models",'<input type="search" name="mode
 const views = {
   chat: () => '<div class="between">' + actions(button("Text · " + (selected?.label || "Choose model") + " ▾", "models"),
       action("Talking · " + (voiceChoice?.label || (voiceModel ? voiceModel.split("/").slice(1).join("/") : "Choose model")) + " ▾","voices"))
-    + actions(button("History","threads"),action("+ New chat", "newChat")) + '</div>'
+    + actions(iconButton("history","Chat history","page","threads"),iconButton("newChat","New chat","action","newChat")) + '</div>'
     + '<div class="story" role="log" aria-label="Conversation">'
     + (messages.length ? messages.map((item) => '<div>' + (item.role === "assistant" ? small(item.label) : "")
       + '<p class="message ' + item.role + '">' + esc(item.content) + '</p></div>').join("")
@@ -145,9 +161,11 @@ const views = {
         targets[thread].status !== "Complete" ? action("Resume target","resumeTarget") : "") : "") + '</div>'
     + (!models.length ? '<div class="actions">' + button("Add API key", "providers", "primary") + '</div>' : "")
     + '<form class="compose" data-form="chat"><textarea name="draft" rows="1" maxlength="12000" aria-label="Message" placeholder="Write a message…">' + esc(draft) + '</textarea><div class="between">'
-    + actions(button("＋ Attach","attach"),action(voiceMode ? "Voice mode" : "Text mode","voiceMode"),action("Dictate", "dictate"))
-    + '<button class="primary" type="submit"' + (busy ? " disabled" : "") + '>Send</button></div>'
-    + (attachment ? actions(small(attachment),action("Remove","removeAttachment")) : "") + '</form>',
+    + actions(iconButton("attach","Add attachment","page","attach"),
+        iconButton("wave","Talking mode","action","voiceMode",' aria-pressed="' + voiceMode + '"'),
+        iconButton("mic","Dictate","action","dictate"))
+    + iconButton("send","Send message","submit","",busy ? " disabled" : "") + '</div>'
+    + (attachment ? actions(small(attachment),iconButton("close","Remove attachment","action","removeAttachment")) : "") + '</form>',
   threads: () => heading("Chat history") + list(...Object.entries(stored("threads",{})).reverse().map(([id,items]) =>
     row(items[0]?.content.slice(0,70) || "New chat","Saved on this device","thread",id))),
   attach: () => heading("Add attachment","Up to 100 MB. Model and provider limits also apply.") + list(
@@ -159,7 +177,8 @@ const views = {
           '<textarea name="target" rows="5" maxlength="4000" required placeholder="Example: Turn my notes into a study guide. Cover every topic, check for gaps, and finish with five practice questions."></textarea>')
     + '<button class="primary" type="submit">Start target</button></form>',
   voice: () => heading("Talking models","OpenAI Realtime and Gemini Live reply with audio. Dictated and typed turns share this chat.")
-    + actions(action("Refresh voice models","voices"),action(voiceMode ? "Switch to text" : "Switch to voice","voiceMode"))
+    + actions(iconButton("refresh","Refresh voice models","action","voices"),
+        iconButton("wave","Talking mode","action","voiceMode",' aria-pressed="' + voiceMode + '"'))
     + searchField() + '<div class="list" data-model-results>' + modelRows(true) + '</div>',
   connectors: () => heading("MCP connectors","Connect an HTTPS Streamable HTTP server.") + button("Add MCP server","addServer","primary")
     + list(...servers.map(s=>row(s.name,s.url,"server",s.id))),
