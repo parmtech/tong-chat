@@ -5,7 +5,7 @@ const status = document.querySelector("#status");
 const modal = document.querySelector("#confirmation");
 const device = globalThis.Tom;
 const pending = new Map();
-const allowedPages = new Set(["chat", "settings", "gateway", "providers", "keys", "addKey", "routing", "models"]);
+const allowedPages = new Set(["chat", "settings", "providers", "keys", "addKey", "routing", "models"]);
 let sequence = 0;
 let confirmation = null;
 let connected = false;
@@ -107,22 +107,17 @@ const views = {
     + '<div class="story" role="log" aria-label="Conversation">'
     + (messages.length ? messages.map((item) => '<div>' + (item.role === "assistant" ? small(item.label) : "")
       + '<p class="message ' + item.role + '">' + esc(item.content) + '</p></div>').join("")
-      : heading("What would you like to work on?", connected ? "Choose a model and send a message." : "Connect a gateway to add API keys."))
+      : heading("What would you like to work on?", models.length ? "Choose a model and send a message." : "Add your API key to start chatting."))
     + (busy ? small("Waiting for the provider…") : "") + '</div>'
-    + (!connected ? '<div class="actions">' + button("Connect gateway", "gateway", "primary") + '</div>' : "")
+    + (!models.length ? '<div class="actions">' + button("Add API key", "providers", "primary") + '</div>' : "")
     + '<form class="compose" data-form="chat"><textarea name="draft" rows="1" maxlength="12000" aria-label="Message" placeholder="Write a message…">' + esc(draft) + '</textarea><div class="between">'
     + action("◉ Dictate", "dictate") + '<button class="primary" type="submit"' + (busy ? " disabled" : "") + '>Send</button></div></form>',
-  settings: () => heading("Settings") + list(row("Gateway connection", device?.address() || "Not connected", "open", "gateway"),
-    row("API providers", "Connect providers and manage keys", "open", "providers"))
+  settings: () => heading("Settings") + list(row("API providers", "Connect directly with your API keys", "open", "providers"))
     + field("Appearance", '<select name="theme">' + ["System", "Light", "Dark"].map((mode) => choice(mode, mode, mode === theme)).join("") + '</select>'),
-  gateway: () => heading("Gateway connection", "Enter the address and access token for your TONG Chat gateway.")
-    + '<form data-form="gateway">' + field("Gateway address", '<input name="address" value="' + esc(device?.address()) + '" placeholder="https://router.example.com" inputmode="url" autocomplete="off" required>')
-    + field("Access token", '<input name="token" type="password" autocomplete="off" required>')
-    + '<button class="primary" type="submit">Connect</button></form>',
-  providers: () => heading("API providers", connected ? "Only enabled providers with verified keys appear in the model picker." : "Connect your gateway to load providers.")
+  providers: () => heading("API providers", "Choose a provider and paste its API key.")
     + (connected ? list(...providers.map((item) => row(item.name,
       (item.enabled ? "Enabled" : "Disabled") + " · " + item.keys.length + (item.keys.length === 1 ? " key" : " keys"), "provider", item.id)))
-      + action("Refresh", "reload") : button("Connect gateway", "gateway", "primary")),
+      : action(loading ? "Loading…" : "Try again", "reload", "primary")),
   keys: () => {
     const item = getProvider();
     if (!item) return views.providers();
@@ -135,9 +130,8 @@ const views = {
       + actions(button("+ Add key", "addKey", "primary"), button("Key routing", "routing"));
   },
   addKey: () => heading("Add an API key", getProvider()?.name || "") + '<form data-form="key">'
-    + field("Key label", '<input name="label" placeholder="For example, Work" maxlength="80" autocomplete="off">')
     + field("API key", '<input name="secret" type="password" maxlength="2500" autocomplete="off" required>')
-    + '<button type="submit" class="primary">Verify and save</button></form>',
+    + actions('<button type="submit" class="primary">Connect</button>', action("Get an API key", "keyPage")) + '</form>',
   routing: () => {
     const item = getProvider();
     if (!item) return views.providers();
@@ -153,7 +147,7 @@ const views = {
     + button("Manage providers", "providers", "primary"),
 };
 
-const parents = { settings:"chat", gateway:"settings", providers:"settings", keys:"providers", addKey:"keys", routing:"keys", models:"chat" };
+const parents = { settings:"chat", providers:"settings", keys:"providers", addKey:"keys", routing:"keys", models:"chat" };
 
 function show(next, notice) {
   if (!allowedPages.has(next)) return;
@@ -173,7 +167,6 @@ function show(next, notice) {
 }
 
 async function refresh() {
-  if (!device?.address()) return;
   loading = true;
   try {
     const [configuration, catalog] = await Promise.all([api("GET", "/v1/providers"), api("GET", "/v1/models")]);
@@ -201,7 +194,7 @@ async function changeProvider(changes) {
 async function chat() {
   const text = draft.trim();
   if (!text || busy) return;
-  if (!connected) { show("gateway"); return; }
+  if (!connected || !models.length) { show("providers", "Add a provider key first."); return; }
   if (!selected) { show("models", "Choose a model first."); return; }
   const chosen = selected;
   const lastProvider = messages.findLast((item) => item.role === "assistant")?.provider;
@@ -238,7 +231,8 @@ async function sendChat(model, text) {
 async function act(target, value) {
   switch (target) {
     case "open": show(value, ""); break;
-    case "provider": activeProvider = value; show("keys", ""); break;
+    case "provider": activeProvider = value; show(getProvider()?.keys.length ? "keys" : "addKey", ""); break;
+    case "keyPage": device?.keyPage(activeProvider); break;
     case "reload": await refresh(); show(page, "Providers refreshed."); break;
     case "choose": selected = models[Number(value)] || null; save("model", selected); show("chat", ""); break;
     case "toggleProvider": await changeProvider({ enabled: !getProvider().enabled }); break;
@@ -283,15 +277,20 @@ document.addEventListener("submit", async (event) => {
   announce("Working…");
   const values = new FormData(form);
   try {
-    if (form.dataset.form === "gateway") {
-      await nativeCall("connect", values.get("address"), values.get("token"));
-      await refresh();
-      show("providers", "Gateway connected.");
-    }
     if (form.dataset.form === "key") {
-      await api("POST", "/v1/keys", { provider:activeProvider, label:values.get("label"), secret:values.get("secret") });
+      const configuredProvider = activeProvider;
+      const result = await api("POST", "/v1/keys", { provider:configuredProvider, secret:values.get("secret") });
       await refresh();
-      show("keys", "Key verified and saved.");
+      if (!result.enabled) {
+        show("keys", "Key verified and saved. Enable this provider to use its models.");
+        return;
+      }
+      if (models.length === 1) {
+        selected = models[0];
+        save("model", selected);
+      }
+      show(result.models ? (selected ? "chat" : "models") : "keys",
+        result.models ? "API key connected." : "The key is verified. This account returned no supported chat models.");
     }
     if (form.dataset.form === "routing") {
       await changeProvider({ preferred:values.get("primary"), backup:values.has("backup") });

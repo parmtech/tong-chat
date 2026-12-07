@@ -4,9 +4,9 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
@@ -27,11 +27,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.ArrayList;
@@ -48,21 +44,25 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class MainActivity extends Activity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
     private static final String ASSET_ORIGIN = "https://" + ASSET_HOST;
-    private static final String SESSION_KEY = "tong-chat-gateway-session";
+    private static final String VAULT_KEY = "tong-chat-direct-provider-vault";
     private static final int DICTATE_REQUEST = 102;
-    private static final int MAX_RESPONSE = 3 * 1024 * 1024;
     private static final Map<String, String> ASSET_TYPES = headers(
             "/index.html", "text/html", "/app.css", "text/css", "/app.js", "application/javascript");
 
     private final ExecutorService requests = Executors.newFixedThreadPool(3);
     private SharedPreferences preferences;
+    private DirectRouter router;
     private WebView web;
     private FrameLayout frame;
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
-        preferences = getSharedPreferences("gateway", MODE_PRIVATE);
+        preferences = getSharedPreferences("provider-vault", MODE_PRIVATE);
+        router = new DirectRouter(new DirectRouter.Vault() {
+            @Override public String load() throws Exception { return loadVault(); }
+            @Override public void save(String value) throws Exception { storeVault(value); }
+        }, DirectRouter::https);
         frame = new FrameLayout(this);
         web = new WebView(this);
         frame.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -162,21 +162,6 @@ public final class MainActivity extends Activity {
         deliver(id, json("error", error));
     }
 
-    private String validatedEndpoint(String value) throws IllegalArgumentException {
-        URI address = URI.create(value.trim());
-        if (address.getHost() == null || address.getUserInfo() != null || address.getQuery() != null ||
-                address.getFragment() != null || !address.getPath().matches("/?")) {
-            throw new IllegalArgumentException("Use a gateway origin, such as https://router.example.com.");
-        }
-        boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        boolean localDebug = debug && "http".equals(address.getScheme())
-                && ("10.0.2.2".equals(address.getHost()) || "127.0.0.1".equals(address.getHost()));
-        if (!"https".equals(address.getScheme()) && !localDebug) {
-            throw new IllegalArgumentException("The gateway must use HTTPS.");
-        }
-        return address.getScheme() + "://" + address.getRawAuthority();
-    }
-
     private static boolean validRequest(String method, String path) {
         return ("GET".equals(method) && ("/v1/providers".equals(path) || "/v1/models".equals(path)))
                 || ("POST".equals(method) && ("/v1/keys".equals(path) || "/v1/chat".equals(path)))
@@ -184,49 +169,12 @@ public final class MainActivity extends Activity {
                 || ("DELETE".equals(method) && path.matches("/v1/keys/[a-f0-9-]+"));
     }
 
-    private JSONObject perform(String endpoint, String token, String method, String path, String body) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) URI.create(endpoint + path).toURL().openConnection();
-        try {
-            connection.setInstanceFollowRedirects(false);
-            connection.setRequestMethod(method);
-            connection.setConnectTimeout(12_000);
-            connection.setReadTimeout(100_000);
-            connection.setRequestProperty("Authorization", "Bearer " + token);
-            connection.setRequestProperty("Accept", "application/json");
-            if ("POST".equals(method) || "PUT".equals(method)) {
-                byte[] data = body.getBytes(StandardCharsets.UTF_8);
-                connection.setDoOutput(true);
-                connection.setFixedLengthStreamingMode(data.length);
-                connection.setRequestProperty("Content-Type", "application/json");
-                try (var output = connection.getOutputStream()) { output.write(data); }
-            }
-            int status = connection.getResponseCode();
-            InputStream response = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
-            if (response == null) return json("error", "The gateway returned HTTP " + status + ".");
-            try (InputStream stream = response; ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = stream.read(buffer)) != -1) {
-                    if (bytes.size() + count > MAX_RESPONSE) return json("error", "The gateway response is too large.");
-                    bytes.write(buffer, 0, count);
-                }
-                JSONObject parsed = new JSONObject(bytes.toString(StandardCharsets.UTF_8.name()));
-                if ((status < 200 || status >= 300) && !parsed.has("error")) {
-                    return json("error", "The gateway returned HTTP " + status + ".");
-                }
-                return parsed;
-            }
-        } finally {
-            connection.disconnect();
-        }
-    }
-
-    private synchronized SecretKey sessionKey() throws Exception {
+    private synchronized SecretKey vaultKey() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
-        if (store.containsAlias(SESSION_KEY)) return (SecretKey) store.getKey(SESSION_KEY, null);
+        if (store.containsAlias(VAULT_KEY)) return (SecretKey) store.getKey(VAULT_KEY, null);
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        generator.init(new KeyGenParameterSpec.Builder(SESSION_KEY, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+        generator.init(new KeyGenParameterSpec.Builder(VAULT_KEY, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
@@ -234,33 +182,25 @@ public final class MainActivity extends Activity {
         return generator.generateKey();
     }
 
-    private void storeSession(String address, String token) throws Exception {
+    private void storeVault(String plain) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, sessionKey());
-        cipher.updateAAD(address.getBytes(StandardCharsets.UTF_8));
-        byte[] encrypted = cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
-        boolean saved = preferences.edit().putString("address", address)
-                .putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
-                .putString("token", Base64.encodeToString(encrypted, Base64.NO_WRAP)).commit();
-        if (!saved) throw new IOException("Session could not be saved.");
+        cipher.init(Cipher.ENCRYPT_MODE, vaultKey());
+        byte[] encrypted = cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+        boolean saved = preferences.edit().putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
+                .putString("vault", Base64.encodeToString(encrypted, Base64.NO_WRAP)).commit();
+        if (!saved) throw new IOException("Provider keys could not be saved.");
     }
 
-    private String loadToken(String address) throws Exception {
+    private String loadVault() throws Exception {
         String iv = preferences.getString("iv", "");
-        String token = preferences.getString("token", "");
-        if (iv.isEmpty() || token.isEmpty()) return "";
+        String data = preferences.getString("vault", "");
+        if (iv.isEmpty() && data.isEmpty()) return "";
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, sessionKey(), new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
-        cipher.updateAAD(address.getBytes(StandardCharsets.UTF_8));
-        return new String(cipher.doFinal(Base64.decode(token, Base64.NO_WRAP)), StandardCharsets.UTF_8);
+        cipher.init(Cipher.DECRYPT_MODE, vaultKey(), new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
+        return new String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), StandardCharsets.UTF_8);
     }
 
     private final class Bridge {
-        @JavascriptInterface
-        public String address() {
-            return preferences.getString("address", "");
-        }
-
         @JavascriptInterface
         public void request(String id, String method, String path, String body) {
             if (!validRequest(method, path) || body == null || body.length() > 256 * 1024) {
@@ -269,32 +209,21 @@ public final class MainActivity extends Activity {
             }
             requests.execute(() -> {
                 try {
-                    String address = preferences.getString("address", "");
-                    if (address.isEmpty()) { failure(id, "Connect a gateway in Settings."); return; }
-                    deliver(id, perform(address, loadToken(address), method, path, body));
+                    deliver(id, router.request(method, path, body));
+                } catch (DirectRouter.Failure error) {
+                    failure(id, error.getMessage());
                 } catch (Exception error) {
-                    failure(id, "The gateway is unavailable. Check the connection in Settings.");
+                    failure(id, "Could not complete this request. Try again.");
                 }
             });
         }
 
         @JavascriptInterface
-        public void connect(String id, String site, String token) {
-            requests.execute(() -> {
+        public void keyPage(String provider) {
+            runOnUiThread(() -> {
                 try {
-                    String address = validatedEndpoint(site);
-                    if (token.length() < 32 || token.length() > 512 || !token.matches("[A-Za-z0-9._~+/=-]+")) {
-                        failure(id, "Enter the gateway access token.");
-                        return;
-                    }
-                    JSONObject result = perform(address, token, "GET", "/v1/providers", "");
-                    if (!result.has("error")) storeSession(address, token);
-                    deliver(id, result);
-                } catch (IllegalArgumentException error) {
-                    failure(id, "Enter a valid HTTPS gateway origin.");
-                } catch (Exception error) {
-                    failure(id, "Could not connect to the gateway.");
-                }
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(DirectRouter.keyPage(provider))));
+                } catch (DirectRouter.Failure | ActivityNotFoundException ignored) { }
             });
         }
 
